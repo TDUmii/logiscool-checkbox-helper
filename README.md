@@ -28,9 +28,9 @@ Thông báo này báo có bản mới; extension không tải hay chạy mã t�
 
 Khi ON, tiện ích kiểm tra phiên Logiscool đang mở mỗi phút. Nó đọc danh sách vị trí được phiên ứng dụng chọn, kể cả vị trí thuộc mục khác hoặc ngoài màn hình, và gọi hàm thu thập sẵn có của ứng dụng. Không chuyển mục, cuộn trang hoặc dùng chuột/phím hệ thống.
 
-Lịch kiểm tra tab nền được đặt ngay khi bật tiện ích, độc lập với thời gian chờ sau một lần nhận chưa rõ kết quả; hai khoảng chờ không bị cộng dồn thành 60 phút.
+Lịch kiểm tra tab nền được đặt ngay khi bật tiện ích, độc lập với thời gian chờ thu thập. Khi các tài liệu đã dừng hoặc hết vị trí, thời gian chờ gửi không giữ lại việc mở tab nền đến hạn; các khoảng chờ không bị cộng dồn thành 60 phút.
 
-Mỗi phút thử tối đa một cookie, tuần tự giữa các tab. Một lần nhận chỉ được xác nhận khi chỉ số cookie đã thu thập tăng qua trạng thái ứng dụng do server cập nhật. Số dư tăng riêng lẻ không đủ để xác nhận, vì ứng dụng còn có cơ chế hồi cookie. Lần thử được lưu trước khi gửi, gắn với đúng tài liệu; nếu kết quả không rõ, dừng nhận trong tài liệu đó và chờ ít nhất 30 phút.
+Mỗi phút thử tối đa một cookie, tuần tự giữa các tab. Một lần nhận chỉ được xác nhận khi chỉ số cookie đã thu thập tăng qua trạng thái ứng dụng do server cập nhật. Số dư tăng riêng lẻ không đủ để xác nhận, vì ứng dụng còn có cơ chế hồi cookie. Lần thử được lưu trước khi gửi, gắn với đúng tài liệu; nếu kết quả không rõ, dừng nhận trong tài liệu đó. Trạng thái lần đã thử và giới hạn một phút được giữ cả khi Reload tiện ích; đóng tab sẽ xóa dấu lần thử của tab đó.
 
 Logiscool tạo lượt chọn vị trí ngẫu nhiên khi ứng dụng khởi động. Tiện ích không sửa lượt chọn, quyền tài khoản hay cờ đã thu thập. Để kiểm tra lượt tiếp theo mà không F5 tab bạn dùng, mặc định tiện ích có thể mở một tab nền riêng sau khi hết các vị trí đang có, rồi khởi động lại riêng tab đó tối đa mỗi 30 phút. Đây là lịch của tiện ích, không phải cam kết về thời điểm server có thưởng mới. Cần giữ ít nhất một tab Logiscool của bạn mở. Nếu bạn chuyển sang dùng tab nền hoặc đưa nó sang địa chỉ khác, tiện ích ngừng quản lý tab đó.
 

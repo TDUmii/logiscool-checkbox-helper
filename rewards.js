@@ -52,12 +52,12 @@
       if (settings.cookieBackgroundEnabled !== false && !Number.isFinite(settings.cookieNextBackgroundAt)) {
         await chrome.storage.local.set({cookieNextBackgroundAt:Date.now()+30*MINUTE});
       }
-      const saved = await chrome.storage.session.get("cookieRetryAt");
-      if (saved.cookieRetryAt > Date.now()) return;
+      const saved = await chrome.storage.local.get("cookieRetryAt");
+      const claimCooling = saved.cookieRetryAt > Date.now();
       const tabs = await chrome.tabs.query({url: ORIGIN + "/app/*"});
       const owner = (await chrome.storage.session.get("cookieBackgroundTab")).cookieBackgroundTab;
       if (!tabs.some(tab=>tab.id!==owner)) return;
-      let sawReady = false;
+      let sawReady = false, hasPendingClaim = false;
       for (const tab of tabs.slice(0, 4)) {
         if (tab.id===owner && settings.cookieBackgroundEnabled===false) continue;
         if (!appURL(tab.url) || !await enabled()) continue;
@@ -65,31 +65,32 @@
         if (read?.result?.status !== "READY" || !read.documentId) continue;
         sawReady = true;
         const key = "cookieAttempts:" + tab.id;
-        const previous = (await chrome.storage.session.get(key))[key];
+        const previous = (await chrome.storage.local.get(key))[key];
         const attempted = previous?.documentId === read.documentId && Array.isArray(previous.names) ? previous.names : [];
         if (previous?.documentId === read.documentId && previous.stopped) continue;
         const name = read.result.eligible.find(name => !attempted.includes(name));
         if (!name) continue;
         const fresh = await chrome.tabs.get(tab.id);
         if (fresh.url !== tab.url || !await enabled()) continue;
-        // Reserve before dispatch: a worker restart or uncertain acknowledgement cannot repeat it.
-        await chrome.storage.session.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:true},cookieRetryAt:Date.now()+MINUTE});
+        if (claimCooling) { hasPendingClaim = true; continue; }
+        // Persist before dispatch: a worker or extension reload cannot repeat an uncertain claim.
+        await chrome.storage.local.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:true},cookieRetryAt:Date.now()+MINUTE});
         reservation = {key,documentId:read.documentId,names:[...attempted,name]};
         if (!await enabled()) return;
         const [claim] = await chrome.scripting.executeScript({target:{tabId:tab.id,documentIds:[read.documentId]},world:"MAIN",func:logiscoolRewardOperation,args:["collect",name]});
         const confirmed = claim?.result?.status === "CREDIT_CONFIRMED" && claim.result.serverStatisticIncreased === true;
         const reason = ["NO_CREDIT_OBSERVED","NOT_AVAILABLE","COLLECT_ERROR"].includes(claim?.result?.status) ? claim.result.status : "UNKNOWN_RESULT";
         await chrome.storage.local.set({cookieLastResult:confirmed?"CONFIRMED":"WAITING",cookieLastReason:confirmed?null:reason,cookieLastCheckedAt:Date.now()});
-        await chrome.storage.session.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:!confirmed}});
+        await chrome.storage.local.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:!confirmed}});
         if (!confirmed) {
-          await chrome.storage.session.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:true},cookieRetryAt:Date.now()+30*MINUTE});
+          await chrome.storage.local.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:true},cookieRetryAt:Date.now()+MINUTE});
         }
         return;
       }
-      if (sawReady) await background(tabs);
+      if (sawReady && !hasPendingClaim) await background(tabs);
     } catch {
-      if (reservation) await chrome.storage.session.set({[reservation.key]:{documentId:reservation.documentId,names:reservation.names,stopped:true}}).catch(()=>{});
-      await chrome.storage.session.set({cookieRetryAt:Date.now()+30*MINUTE}).catch(()=>{});
+      if (reservation) await chrome.storage.local.set({[reservation.key]:{documentId:reservation.documentId,names:reservation.names,stopped:true}}).catch(()=>{});
+      await chrome.storage.local.set({cookieRetryAt:Date.now()+MINUTE}).catch(()=>{});
       await chrome.storage.local.set({cookieLastResult:"WAITING",cookieLastReason:"CHECK_ERROR",cookieLastCheckedAt:Date.now()}).catch(()=>{});
     } finally { running = false; }
   }
@@ -104,7 +105,7 @@
   chrome.runtime.onStartup.addListener(()=>void configure());
   chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local" && changes.enabled) void configure();});
   chrome.tabs.onUpdated.addListener((_id,change,tab)=>{if(change.status==="complete" && appURL(tab.url)) void check();});
-  chrome.tabs.onRemoved.addListener(id=>{void chrome.storage.session.remove("cookieAttempts:"+id);});
+  chrome.tabs.onRemoved.addListener(id=>{void chrome.storage.local.remove("cookieAttempts:"+id);});
   chrome.tabs.onActivated.addListener(({tabId})=>{
     void chrome.storage.session.get("cookieBackgroundTab").then(async saved=>{
       if (saved.cookieBackgroundTab!==tabId) return;
