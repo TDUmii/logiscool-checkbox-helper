@@ -1,0 +1,8 @@
+*
+!.gitignore
+!manifest.json
+!content.js
+!worker.js
+!updates.js
+!icon128.png
+!README.md

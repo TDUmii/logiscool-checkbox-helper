@@ -1,0 +1,233 @@
+/* Only inspect the real checkbox. Clicking is delegated to the browser input API. */
+(() => {
+  const PREFIX = "logiscool-helper:";
+  const ROOT_ORIGIN = "https://my.logiscool.com";
+  const WIDGET_ORIGIN = "https://challenges.cloudflare.com";
+  const rootDocument = location.origin === ROOT_ORIGIN && window === window.top;
+  const widgetDocument = location.origin === WIDGET_ORIGIN &&
+    location.pathname.startsWith("/cdn-cgi/challenge-platform/") &&
+    location.pathname.includes("/turnstile/") && window !== window.top && window.parent === window.top;
+  if (!rootDocument && !widgetDocument) return;
+
+  const documentKey = crypto.randomUUID();
+  let timer;
+  let pending = false;
+  let finished = false;
+  let deadline = 0;
+  let generation = 0;
+  let lastDiagnostic = "";
+
+  function shadowOf(element) {
+    return element instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(element) : null;
+  }
+
+  function* elements(root = document) {
+    for (const element of root.querySelectorAll("*")) {
+      yield element;
+      const shadow = shadowOf(element);
+      if (shadow) yield* elements(shadow);
+    }
+  }
+
+  function hitAt(x, y) {
+    let root = document;
+    let hit = root.elementFromPoint(x, y);
+    for (let depth = 0; hit && depth < 20; depth++) {
+      const shadow = shadowOf(hit);
+      if (!shadow) return hit;
+      const child = shadow.elementFromPoint(x, y);
+      if (!child || child === hit) return hit;
+      root = shadow;
+      hit = child;
+    }
+    return hit;
+  }
+
+  function viewportNormal() {
+    const viewport = window.visualViewport;
+    return !viewport || (viewport.scale === 1 && viewport.offsetLeft === 0 && viewport.offsetTop === 0);
+  }
+
+  function clickPoint(element, input, isLabel = false) {
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    if (style.display === "none" || style.visibility !== "visible" ||
+        box.width < 8 || box.height < 8 || (!isLabel && (box.width > 64 || box.height > 64))) return null;
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
+    const hit = hitAt(x, y);
+    if (!hit || hit.closest("a, button, select, textarea") || (hit.matches("input") && hit !== input)) return null;
+    if (hit !== input && hit.closest("label")?.control !== input) return null;
+    return { x, y, width: innerWidth, height: innerHeight };
+  }
+
+  function checkboxState() {
+    if (!widgetDocument || document.visibilityState !== "visible") return { reason: "HIDDEN", inputCount: 0 };
+    if (!viewportNormal()) return { reason: "ZOOM", inputCount: 0 };
+    const matches = [];
+    let inputCount = 0;
+    let available = 0;
+    for (const element of elements()) {
+      if (!element.matches('input[type="checkbox"]')) continue;
+      inputCount++;
+      if (element.checked || element.disabled || element.matches(":disabled")) continue;
+      available++;
+      let point = clickPoint(element, element);
+      if (!point) {
+        const labels = new Set(element.labels || []);
+        const enclosing = element.closest("label");
+        if (enclosing?.control === element) labels.add(enclosing);
+        for (const label of labels) {
+          if (label.control !== element) continue;
+          point = clickPoint(label, element, true);
+          if (point) break;
+        }
+      }
+      if (point) matches.push(point);
+    }
+    return {
+      point: matches.length === 1 ? matches[0] : null,
+      inputCount,
+      reason: matches.length === 1 ? "READY" : matches.length > 1 ? "AMBIGUOUS" :
+        !inputCount ? "NO_CHECKBOX" : !available ? "CHECKED_OR_DISABLED" : "NO_CLICK_TARGET"
+    };
+  }
+
+  function rootStatus() {
+    if (!rootDocument) return null;
+    let frameCount = 0;
+    for (const element of elements()) {
+      if (element.tagName !== "IFRAME") continue;
+      try {
+        const url = new URL(element.src);
+        if (url.origin === WIDGET_ORIGIN && url.pathname.startsWith("/cdn-cgi/challenge-platform/") &&
+            url.pathname.includes("/turnstile/")) frameCount++;
+      } catch { /* Ignore unrelated frames. */ }
+    }
+    return { documentKey, href: location.href, challenge: /just a moment/i.test(document.title), frameCount, focused: document.hasFocus() };
+  }
+
+  function framePoint(frameURL, point) {
+    if (!rootDocument || !viewportNormal() || !/just a moment/i.test(document.title)) return null;
+    if (!document.hasFocus() || document.visibilityState !== "visible") return { retry: true, reason: "FOCUS" };
+    let parsed;
+    try { parsed = new URL(frameURL); } catch { return null; }
+    if (parsed.origin !== WIDGET_ORIGIN || !parsed.pathname.startsWith("/cdn-cgi/challenge-platform/") ||
+        !parsed.pathname.includes("/turnstile/")) return null;
+    const frames = [...elements()].filter(element => element.tagName === "IFRAME" && element.src === parsed.href);
+    if (frames.length !== 1) return null;
+    const frame = frames[0];
+    // Direct child frames only; stop rather than guess nested-frame coordinates.
+    for (let ancestor = frame; ancestor; ancestor = ancestor.parentElement || ancestor.getRootNode().host) {
+      const style = getComputedStyle(ancestor);
+      if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0) return null;
+      const matrix = new DOMMatrixReadOnly(style.transform);
+      if (!matrix.is2D || matrix.b !== 0 || matrix.c !== 0 || matrix.a <= 0 || matrix.d <= 0) return null;
+      if ((style.rotate && style.rotate !== "none") || (style.scale && style.scale !== "none")) return null;
+      if (style.perspective && style.perspective !== "none") return null;
+    }
+    if (!point || ![point.x, point.y, point.width, point.height].every(Number.isFinite) ||
+        point.width <= 0 || point.height <= 0 || point.x < 0 || point.y < 0 ||
+        point.x >= point.width || point.y >= point.height || !frame.offsetWidth || !frame.offsetHeight) return null;
+    const box = frame.getBoundingClientRect();
+    const scaleX = box.width / frame.offsetWidth;
+    const scaleY = box.height / frame.offsetHeight;
+    if (Math.abs(frame.clientWidth - point.width) > 2 || Math.abs(frame.clientHeight - point.height) > 2) return null;
+    const x = box.left + (frame.clientLeft + point.x) * scaleX;
+    const y = box.top + (frame.clientTop + point.y) * scaleY;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 ||
+        x >= innerWidth || y >= innerHeight || hitAt(x, y) !== frame) return null;
+    return { x, y, documentKey, href: location.href };
+  }
+
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (sender.id !== chrome.runtime.id) return;
+    try {
+      if (message.type === PREFIX + "checkbox" && widgetDocument) respond(checkboxState().point || null);
+      if (message.type === PREFIX + "frame" && rootDocument) respond(framePoint(message.frameURL, message.point));
+      if (message.type === PREFIX + "status" && rootDocument) respond(rootStatus());
+      if (message.type === PREFIX + "widget-status" && widgetDocument) {
+        const state = checkboxState();
+        respond({ ready: true, url: location.href, checkbox: Boolean(state.point), reason: state.reason, inputCount: state.inputCount });
+      }
+      if (message.type === PREFIX + "wake") start();
+    } catch (error) {
+      respond({ error: true, reason: "ERR", detail: String(error.message || error).slice(0, 120) });
+    }
+  });
+
+  async function diagnostic(state) {
+    const signature = state.reason + ":" + state.inputCount;
+    if (signature === lastDiagnostic) return;
+    lastDiagnostic = signature;
+    await chrome.runtime.sendMessage({ type: PREFIX + "diagnostic", reason: state.reason, inputCount: state.inputCount, detail: state.detail });
+  }
+
+  function reportRoot() {
+    if (rootDocument) chrome.runtime.sendMessage({ type: PREFIX + "root-ready" }).catch(() => {});
+  }
+
+  async function scan() {
+    if (pending || finished || Date.now() > deadline) {
+      if (finished || Date.now() > deadline) clearInterval(timer);
+      if (!finished && Date.now() > deadline) diagnostic({ reason: "TIMEOUT", inputCount: 0 }).catch(() => {});
+      return;
+    }
+    pending = true;
+    try {
+      const state = checkboxState();
+      if (!state.point) {
+        await diagnostic(state);
+        return;
+      }
+      const response = await chrome.runtime.sendMessage({ type: PREFIX + "candidate" });
+      if (!response?.retry) {
+        finished = true;
+        clearInterval(timer);
+      }
+    } catch (error) {
+      finished = true;
+      clearInterval(timer);
+      await diagnostic({ reason: "ERR", inputCount: 0, detail: String(error.message || error).slice(0, 120) }).catch(() => {});
+    } finally { pending = false; }
+  }
+
+  async function start() {
+    const current = ++generation;
+    clearInterval(timer);
+    if (!widgetDocument || finished) return;
+    try {
+      const allowed = await chrome.runtime.sendMessage({ type: PREFIX + "allowed" });
+      if (current !== generation || !allowed) return;
+      deadline = Date.now() + 90_000;
+      timer = setInterval(scan, 750);
+      await scan();
+    } catch { clearInterval(timer); }
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes.enabled) return;
+    if (changes.enabled.newValue) {
+      lastDiagnostic = "";
+      start();
+      reportRoot();
+    }
+    else {
+      generation++;
+      clearInterval(timer);
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      start();
+      reportRoot();
+    }
+  });
+  window.addEventListener("focus", () => { start(); reportRoot(); });
+  if (widgetDocument) start();
+  if (rootDocument) {
+    reportRoot();
+    setTimeout(reportRoot, 1500);
+  }
+})();
