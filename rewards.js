@@ -9,6 +9,11 @@
     catch { return false; }
   };
   const enabled = async () => (await chrome.storage.local.get("enabled")).enabled === true;
+  function bounded(operation,timeoutMs) {
+    let timer;
+    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("SCRIPT_TIMEOUT")),timeoutMs);});
+    return Promise.race([operation,timeout]).finally(()=>clearTimeout(timer));
+  }
 
   async function background(tabs) {
     const settings = await chrome.storage.local.get(["cookieBackgroundEnabled","cookieNextBackgroundAt"]);
@@ -57,13 +62,15 @@
       const tabs = await chrome.tabs.query({url: ORIGIN + "/app/*"});
       const owner = (await chrome.storage.session.get("cookieBackgroundTab")).cookieBackgroundTab;
       if (!tabs.some(tab=>tab.id!==owner)) return;
-      let sawReady = false, hasPendingClaim = false;
+      let hasPendingClaim = false;
       for (const tab of tabs.slice(0, 4)) {
         if (tab.id===owner && settings.cookieBackgroundEnabled===false) continue;
         if (!appURL(tab.url) || !await enabled()) continue;
-        const [read] = await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},world:"MAIN",func:logiscoolRewardOperation,args:["read"]});
+        let read;
+        try {
+          [read]=await bounded(chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},world:"MAIN",func:logiscoolRewardOperation,args:["read"]}),5_000);
+        } catch { continue; /* A suspended or closed document must not hold the whole scan. */ }
         if (read?.result?.status !== "READY" || !read.documentId) continue;
-        sawReady = true;
         const key = "cookieAttempts:" + tab.id;
         const previous = (await chrome.storage.local.get(key))[key];
         const attempted = previous?.documentId === read.documentId && Array.isArray(previous.names) ? previous.names : [];
@@ -77,7 +84,7 @@
         await chrome.storage.local.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:true},cookieRetryAt:Date.now()+MINUTE});
         reservation = {key,documentId:read.documentId,names:[...attempted,name]};
         if (!await enabled()) return;
-        const [claim] = await chrome.scripting.executeScript({target:{tabId:tab.id,documentIds:[read.documentId]},world:"MAIN",func:logiscoolRewardOperation,args:["collect",name]});
+        const [claim] = await bounded(chrome.scripting.executeScript({target:{tabId:tab.id,documentIds:[read.documentId]},world:"MAIN",func:logiscoolRewardOperation,args:["collect",name]}),15_000);
         const confirmed = claim?.result?.status === "CREDIT_CONFIRMED" && claim.result.serverStatisticIncreased === true;
         const reason = ["NO_CREDIT_OBSERVED","NOT_AVAILABLE","COLLECT_ERROR"].includes(claim?.result?.status) ? claim.result.status : "UNKNOWN_RESULT";
         await chrome.storage.local.set({cookieLastResult:confirmed?"CONFIRMED":"WAITING",cookieLastReason:confirmed?null:reason,cookieLastCheckedAt:Date.now()});
@@ -87,11 +94,11 @@
         }
         return;
       }
-      if (sawReady && !hasPendingClaim) await background(tabs);
-    } catch {
+      if (!hasPendingClaim) await background(await chrome.tabs.query({url:ORIGIN+"/app/*"}));
+    } catch (error) {
       if (reservation) await chrome.storage.local.set({[reservation.key]:{documentId:reservation.documentId,names:reservation.names,stopped:true}}).catch(()=>{});
       await chrome.storage.local.set({cookieRetryAt:Date.now()+MINUTE}).catch(()=>{});
-      await chrome.storage.local.set({cookieLastResult:"WAITING",cookieLastReason:"CHECK_ERROR",cookieLastCheckedAt:Date.now()}).catch(()=>{});
+      await chrome.storage.local.set({cookieLastResult:"WAITING",cookieLastReason:error?.message==="SCRIPT_TIMEOUT"?"SCRIPT_TIMEOUT":"CHECK_ERROR",cookieLastCheckedAt:Date.now()}).catch(()=>{});
     } finally { running = false; }
   }
 
@@ -100,6 +107,27 @@
     if (!await chrome.alarms.get(ALARM)) await chrome.alarms.create(ALARM,{periodInMinutes:1});
     await check();
   }
+  chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+    if (message?.type!=="logiscool-helper:cookie-status" || sender.id!==chrome.runtime.id ||
+        sender.frameId!==0 || !appURL(sender.url) || !appURL(sender.tab?.url)) return;
+    (async()=>{
+      const [alarm,local,session] = await Promise.all([
+        chrome.alarms.get(ALARM),
+        chrome.storage.local.get(["enabled","cookieNextBackgroundAt","cookieRetryAt"]),
+        chrome.storage.session.get("cookieBackgroundTab")
+      ]);
+      let owned;
+      if (Number.isInteger(session.cookieBackgroundTab)) {
+        try { owned=await chrome.tabs.get(session.cookieBackgroundTab); } catch { /* The tab may be closed. */ }
+      }
+      return {enabled:local.enabled===true,checking:running,
+        alarm:alarm?{scheduledTime:alarm.scheduledTime,periodInMinutes:alarm.periodInMinutes}:null,
+        nextBackgroundAt:Number.isFinite(local.cookieNextBackgroundAt)?local.cookieNextBackgroundAt:null,
+        retryAt:Number.isFinite(local.cookieRetryAt)?local.cookieRetryAt:null,
+        background:owned?{id:owned.id,active:owned.active===true,discarded:owned.discarded===true,expectedURL:owned.url===BACKGROUND_URL,status:owned.status}:null};
+    })().then(respond,()=>respond({error:"STATUS_UNAVAILABLE"}));
+    return true;
+  });
   chrome.alarms.onAlarm.addListener(alarm => {if(alarm.name===ALARM) void check();});
   chrome.runtime.onInstalled.addListener(()=>void configure());
   chrome.runtime.onStartup.addListener(()=>void configure());
@@ -113,4 +141,6 @@
       await chrome.storage.local.set({cookieNextBackgroundAt:Date.now()+30*MINUTE});
     });
   });
+  // Alarms can be missing after a browser or worker restart.
+  void configure().catch(()=>{});
 })();
