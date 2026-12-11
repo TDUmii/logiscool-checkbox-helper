@@ -9,6 +9,14 @@
     catch { return false; }
   };
   const enabled = async () => (await chrome.storage.local.get("enabled")).enabled === true;
+  function ownedURL(value) {
+    try {
+      const url=new URL(value),query=[...url.searchParams];
+      return url.origin===ORIGIN && url.pathname==="/app/my-projects/my-projects" &&
+        !url.username && !url.password && !url.hash &&
+        (query.length===0 || (query.length===1 && query[0][0]==="search" && query[0][1]===""));
+    } catch { return false; }
+  }
   function bounded(operation,timeoutMs) {
     let timer;
     const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("SCRIPT_TIMEOUT")),timeoutMs);});
@@ -22,7 +30,7 @@
     let owned;
     if (Number.isInteger(saved.cookieBackgroundTab)) {
       try { owned = await chrome.tabs.get(saved.cookieBackgroundTab); } catch { /* Closed by the user. */ }
-      if (!owned || owned.active || owned.url !== BACKGROUND_URL) {
+      if (!owned || owned.active || !ownedURL(owned.url)) {
         await chrome.storage.session.remove("cookieBackgroundTab");
         await chrome.storage.local.set({cookieNextBackgroundAt:Date.now()+30*MINUTE});
         return;
@@ -39,7 +47,7 @@
     if (!await enabled()) return;
     if (owned) {
       const current = await chrome.tabs.get(owned.id);
-      if (current.active || current.url !== BACKGROUND_URL) { await chrome.storage.session.remove("cookieBackgroundTab"); return; }
+      if (current.active || !ownedURL(current.url)) { await chrome.storage.session.remove("cookieBackgroundTab"); return; }
       await chrome.tabs.reload(owned.id);
     } else {
       const created = await chrome.tabs.create({url:BACKGROUND_URL,active:false});
@@ -124,7 +132,7 @@
         alarm:alarm?{scheduledTime:alarm.scheduledTime,periodInMinutes:alarm.periodInMinutes}:null,
         nextBackgroundAt:Number.isFinite(local.cookieNextBackgroundAt)?local.cookieNextBackgroundAt:null,
         retryAt:Number.isFinite(local.cookieRetryAt)?local.cookieRetryAt:null,
-        background:owned?{id:owned.id,active:owned.active===true,discarded:owned.discarded===true,expectedURL:owned.url===BACKGROUND_URL,status:owned.status}:null};
+        background:owned?{id:owned.id,active:owned.active===true,discarded:owned.discarded===true,expectedURL:ownedURL(owned.url),status:owned.status}:null};
     })().then(respond,()=>respond({error:"STATUS_UNAVAILABLE"}));
     return true;
   });
