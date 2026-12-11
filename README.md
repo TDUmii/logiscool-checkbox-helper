@@ -10,7 +10,7 @@ Không cần build, tài khoản dịch vụ hay thư viện ngoài. Mặc đị
 2. Mở `edge://extensions` hoặc `chrome://extensions`, bật **Developer mode**.
 3. Chọn **Load unpacked** và chọn thư mục có `manifest.json`.
 4. Ghim biểu tượng extension, bấm để chuyển **OFF → ON**.
-5. Đóng menu extension, quay lại tab Logiscool và tải lại trang một lần. Giữ tab đang được chọn.
+5. Tải lại tab Logiscool một lần để nạp mã hỗ trợ sau khi cài. Trạng thái ON được lưu cho các lần mở trang tiếp theo.
 
 Nếu đang dùng một bản cũ từ thư mục khác, tắt bản đó trước khi bật bản mới để tránh hai bản cùng thao tác.
 
@@ -28,7 +28,8 @@ Thông báo này báo có bản mới; extension không tải hay chạy mã t�
 
 - Chỉ hỗ trợ trang xác minh tại `https://my.logiscool.com` với widget Cloudflare trong iframe trực tiếp của trang.
 - Tìm đúng một checkbox chưa được chọn và vùng bấm đang hiển thị. Input ẩn được hỗ trợ khi có label liên kết đúng và không bị che.
-- Chỉ gửi thao tác khi tab đang được chọn, cửa sổ trình duyệt có focus và các kiểm tra vị trí vẫn hợp lệ.
+- Gửi thao tác riêng tới tab Logiscool đã được kiểm tra. Không chuyển tab, không đưa cửa sổ lên trước và không di chuyển con trỏ hay gửi phím hệ thống.
+- Khi ON đã được lưu, tự bắt đầu kiểm tra ở lần mở trang. Lỗi nạp script hoặc debugger đang bận được thử lại trong cửa sổ tối đa 90 giây.
 - Tối đa một lần thử mỗi tài liệu; có thời gian chờ 60 giây giữa các lần thử trong cùng tab. Không tự tải lại trang.
 - Nếu không xác định chắc chắn vị trí hoặc cấu trúc widget không được hỗ trợ, dừng để người dùng thao tác.
 
@@ -41,7 +42,8 @@ Thông báo này báo có bản mới; extension không tải hay chạy mã t�
 | OFF / ON | Hỗ trợ tick đang tắt / bật |
 | LOAD | Cần tải lại trang để nạp mã hỗ trợ |
 | FRM | Chưa nhận phản hồi từ iframe xác minh |
-| FOC | Đang chờ quay lại nội dung tab |
+| READY | Đang chờ nội dung trang và ô tick sẵn sàng |
+| BUSY | Debugger đang bận; đang chờ thử lại trong giới hạn thời gian |
 | BOX | Chưa tìm được vùng bấm phù hợp |
 | SCAN | Đã nhận diện widget và đang kiểm tra |
 | 1 | Đã gửi một lần tick, đang chờ kết quả từ website |
@@ -65,7 +67,7 @@ Không đọc, sao chép hay xuất cookie hoặc token; không gửi địa ch�
 
 Cloudflare và website quyết định kết quả xác minh. Widget có thể thay đổi hoặc từ chối thao tác tự động; extension không bảo đảm mọi lần truy cập đều được chấp nhận và không kéo dài hiệu lực xác minh. Iframe lồng nhau, pinch zoom hoặc cấu trúc không được nhận diện sẽ cần thao tác thủ công.
 
-Một công cụ khác đang giữ debugger của tab có thể làm thao tác bị từ chối. Khi gặp lỗi này, kết thúc phiên kiểm tra đó rồi thử ở lần truy cập sau.
+Một công cụ khác đang giữ debugger của tab có thể làm thao tác phải chờ. Extension tự thử lại trong giới hạn 90 giây. Nếu vẫn chưa có kết quả sau thời gian này, kết thúc phiên kiểm tra đó và thao tác thủ công hoặc thử ở lần truy cập sau.
 
 ## Phát hành phiên bản mới
 

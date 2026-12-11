@@ -46,10 +46,11 @@ async function enabled() {
   return (await chrome.storage.local.get("enabled")).enabled === true;
 }
 
-async function activeTab(tabId, expectedURL) {
-  const tab = await chrome.tabs.get(tabId);
-  const window = await chrome.windows.get(tab.windowId);
-  return tab.active && window.focused && isRootURL(tab.url) && (!expectedURL || tab.url === expectedURL);
+async function targetTab(tabId, expectedURL) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    return tab.id === tabId && isRootURL(tab.url) && (!expectedURL || tab.url === expectedURL);
+  } catch { return false; /* The target may have closed or navigated. */ }
 }
 
 function validPoint(point) {
@@ -117,8 +118,8 @@ async function diagnose(tabId, hint = {}) {
     await show("FRM", "không kết nối được iframe; kiểm tra quyền challenges.cloudflare.com rồi tải lại tab");
     return;
   }
-  if (!root.focused || !await activeTab(tabId, root.href)) {
-    await show("FOC", "đang chờ bạn đóng menu và chọn lại nội dung tab Logiscool");
+  if (!await targetTab(tabId, root.href)) {
+    await show("LOAD", "trang đang thay đổi; đang chờ nội dung Logiscool sẵn sàng");
   } else if (widget.checkbox) {
     await show("SCAN", "đã nhận diện ô tick; đang kiểm tra trước khi thao tác", "#315c45");
   } else {
@@ -137,17 +138,19 @@ async function attempt(sender) {
   const key = "attempt:" + tabId;
   let attached = false;
   let pressed = false;
+  let pressStarted = false;
   let reserved = false;
   let retrying = false;
   let point;
-  const waitForFocus = async () => {
+  const retry = async (reason, title) => {
     retrying = true;
-    await badge(tabId, "FOC", "đang chờ bạn đóng menu và chọn lại nội dung tab Logiscool", "#895515");
-    return { retry: true, reason: "FOCUS" };
+    await badge(tabId, reason, title, "#895515");
+    return { retry: true, reason, retryAfterMs: 1500 };
   };
+  const waitForReady = () => retry("READY", "đang chờ trang và ô tick sẵn sàng; sẽ thử lại trong thời gian giới hạn");
   try {
     if (!await enabled()) return { retry: true, reason: "OFF" };
-    if (!await activeTab(tabId)) return await waitForFocus();
+    if (!await targetTab(tabId, sender.tab.url)) return await waitForReady();
     const readPoint = async () => {
       const checkbox = await chrome.tabs.sendMessage(tabId, { type: PREFIX + "checkbox" }, { documentId: sender.documentId });
       if (!checkbox) return null;
@@ -156,7 +159,7 @@ async function attempt(sender) {
       }, { frameId: 0 });
     };
     point = await readPoint();
-    if (point?.retry && point.reason === "FOCUS") return await waitForFocus();
+    if (!point || point.retry) return await waitForReady();
     if (!validPoint(point)) throw new Error("Không xác định được đúng ô tick đang hiển thị; hãy tick tay.");
     const previous = (await chrome.storage.session.get(key))[key];
     if (previous && (previous.documentKey === point.documentKey || Date.now() - previous.at < COOLDOWN)) {
@@ -164,32 +167,43 @@ async function attempt(sender) {
       return { retry: false };
     }
 
-    await chrome.debugger.attach(target, "1.3");
+    try {
+      await chrome.debugger.attach(target, "1.3");
+    } catch (error) {
+      if (/another debugger.*attached|already attached.*debugger|debugger.*already attached/i.test(String(error.message || error))) {
+        return await retry("BUSY", "tab đang được công cụ khác kiểm tra; sẽ thử lại trong thời gian giới hạn");
+      }
+      throw error;
+    }
     attached = true;
     // The debugger warning bar can shift the viewport. Measure again after attaching.
     const fresh = await readPoint();
-    if (fresh?.retry && fresh.reason === "FOCUS") return await waitForFocus();
-    if (!validPoint(fresh) || fresh.documentKey !== point.documentKey || fresh.href !== point.href) {
+    if (!fresh || fresh.retry) return await waitForReady();
+    if (!validPoint(fresh)) {
       throw new Error("Trang hoặc ô tick đã thay đổi; hãy tick tay.");
     }
+    if (fresh.documentKey !== point.documentKey || fresh.href !== point.href) return await waitForReady();
     if (!await enabled()) { retrying = true; return { retry: true, reason: "OFF" }; }
-    if (!await activeTab(tabId, fresh.href)) return await waitForFocus();
+    if (!await targetTab(tabId, fresh.href)) return await waitForReady();
     point = fresh;
     await chrome.storage.session.set({ [key]: { documentKey: point.documentKey, at: Date.now() } });
     reserved = true;
     await chrome.debugger.sendCommand(target, "Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
     if (!await enabled()) { retrying = true; return { retry: true, reason: "OFF" }; }
-    if (!await activeTab(tabId, point.href)) return await waitForFocus();
+    if (!await targetTab(tabId, point.href)) return await waitForReady();
     const finalPoint = await readPoint();
-    if (finalPoint?.retry && finalPoint.reason === "FOCUS") return await waitForFocus();
-    if (!validPoint(finalPoint) || finalPoint.documentKey !== point.documentKey || finalPoint.href !== point.href) {
+    if (!finalPoint || finalPoint.retry) return await waitForReady();
+    if (!validPoint(finalPoint)) {
       throw new Error("Ô tick đã biến mất hoặc trang đã chuyển; đã hủy thao tác.");
     }
+    if (finalPoint.documentKey !== point.documentKey || finalPoint.href !== point.href) return await waitForReady();
     point = finalPoint;
+    // A rejected press command can still have reached the page. Never retry it.
+    pressStarted = true;
+    pressed = true;
     await chrome.debugger.sendCommand(target, "Input.dispatchMouseEvent", {
       type: "mousePressed", x: point.x, y: point.y, button: "left", buttons: 1, clickCount: 1
     });
-    pressed = true;
     await chrome.debugger.sendCommand(target, "Input.dispatchMouseEvent", {
       type: "mouseReleased", x: point.x, y: point.y, button: "left", buttons: 0, clickCount: 1
     });
@@ -197,6 +211,9 @@ async function attempt(sender) {
     await terminalBadge(tabId, point.documentKey, "1", "đã gửi một lần tick; Cloudflare quyết định kết quả");
     return { retry: false, clicked: true };
   } catch (error) {
+    if (!pressStarted && /Could not establish connection|Receiving end does not exist|message port closed|message channel closed|frame.*not.*found|No frame with id|document.*not.*found/i.test(String(error.message || error))) {
+      return await waitForReady();
+    }
     let documentKey = point?.documentKey;
     if (!documentKey) {
       try {
@@ -217,7 +234,7 @@ async function attempt(sender) {
       }
       try { await chrome.debugger.detach(target); } catch { /* Navigation or Cancel may have detached it already. */ }
     }
-    if (reserved && retrying) {
+    if (reserved && retrying && !pressStarted) {
       try { await chrome.storage.session.remove(key); } catch { /* Preserve the safe cooldown if cleanup fails. */ }
     }
     running.delete(tabId);
@@ -229,7 +246,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.type === PREFIX + "root-ready" && validRootSender(sender)) {
     (async () => {
       if (!await enabled()) return;
-      // Focusing the root also wakes a child whose scan window has expired.
+      // A root that finishes loading also wakes a child waiting for startup.
       try { await chrome.tabs.sendMessage(sender.tab.id, { type: PREFIX + "wake" }); } catch { /* Diagnose identifies missing scripts. */ }
       await diagnose(sender.tab.id);
     })().then(() => respond(true), () => respond(false));
@@ -278,4 +295,14 @@ chrome.tabs.onRemoved.addListener(tabId => {
   chrome.storage.session.remove(["attempt:" + tabId, "outcome:" + tabId]).catch(() => {});
 });
 chrome.runtime.onInstalled.addListener(() => { updateAction().catch(console.error); });
-chrome.runtime.onStartup.addListener(() => { updateAction().catch(console.error); });
+chrome.runtime.onStartup.addListener(() => {
+  (async () => {
+    await updateAction();
+    if (!await enabled()) return;
+    const tabs = await chrome.tabs.query({ url: ORIGIN + "/*" });
+    for (const tab of tabs) {
+      try { await chrome.tabs.sendMessage(tab.id, { type: PREFIX + "wake" }); } catch { /* Restored tabs may still be loading. */ }
+      await diagnose(tab.id);
+    }
+  })().catch(console.error);
+});

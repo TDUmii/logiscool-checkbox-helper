@@ -16,6 +16,8 @@
   let deadline = 0;
   let generation = 0;
   let lastDiagnostic = "";
+  let startupTimer;
+  let nextAttemptAt = 0;
 
   function shadowOf(element) {
     return element instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(element) : null;
@@ -63,7 +65,7 @@
   }
 
   function checkboxState() {
-    if (!widgetDocument || document.visibilityState !== "visible") return { reason: "HIDDEN", inputCount: 0 };
+    if (!widgetDocument) return { reason: "HIDDEN", inputCount: 0 };
     if (!viewportNormal()) return { reason: "ZOOM", inputCount: 0 };
     const matches = [];
     let inputCount = 0;
@@ -110,7 +112,6 @@
 
   function framePoint(frameURL, point) {
     if (!rootDocument || !viewportNormal() || !/just a moment/i.test(document.title)) return null;
-    if (!document.hasFocus() || document.visibilityState !== "visible") return { retry: true, reason: "FOCUS" };
     let parsed;
     try { parsed = new URL(frameURL); } catch { return null; }
     if (parsed.origin !== WIDGET_ORIGIN || !parsed.pathname.startsWith("/cdn-cgi/challenge-platform/") ||
@@ -174,48 +175,74 @@
       if (!finished && Date.now() > deadline) diagnostic({ reason: "TIMEOUT", inputCount: 0 }).catch(() => {});
       return;
     }
+    if (Date.now() < nextAttemptAt) return;
     pending = true;
     try {
-      const state = checkboxState();
-      if (!state.point) {
-        await diagnostic(state);
+      let state;
+      try { state = checkboxState(); }
+      catch (error) {
+        finished = true;
+        clearInterval(timer);
+        await diagnostic({ reason: "ERR", inputCount: 0, detail: String(error.message || error).slice(0, 120) }).catch(() => {});
         return;
       }
-      const response = await chrome.runtime.sendMessage({ type: PREFIX + "candidate" });
+      if (!state.point) {
+        await diagnostic(state).catch(() => {});
+        return;
+      }
+      let response;
+      try { response = await chrome.runtime.sendMessage({ type: PREFIX + "candidate" }); }
+      catch {
+        nextAttemptAt = Date.now() + 1500;
+        return;
+      }
+      if (response?.retry) {
+        if (response.reason === "OFF") { clearInterval(timer); return; }
+        const delay = Number.isFinite(response.retryAfterMs) ? response.retryAfterMs : 1500;
+        nextAttemptAt = Date.now() + Math.max(750, Math.min(5000, delay));
+        return;
+      }
       if (!response?.retry) {
         finished = true;
         clearInterval(timer);
       }
-    } catch (error) {
-      finished = true;
-      clearInterval(timer);
-      await diagnostic({ reason: "ERR", inputCount: 0, detail: String(error.message || error).slice(0, 120) }).catch(() => {});
     } finally { pending = false; }
   }
 
-  async function start() {
+  async function start(keepDeadline = false) {
     const current = ++generation;
     clearInterval(timer);
+    clearTimeout(startupTimer);
     if (!widgetDocument || finished) return;
+    if (!keepDeadline) deadline = Date.now() + 90_000;
+    if (Date.now() > deadline) return;
     try {
       const allowed = await chrome.runtime.sendMessage({ type: PREFIX + "allowed" });
-      if (current !== generation || !allowed) return;
-      deadline = Date.now() + 90_000;
+      if (current !== generation || allowed !== true) return;
       timer = setInterval(scan, 750);
       await scan();
-    } catch { clearInterval(timer); }
+    } catch {
+      if (current === generation && Date.now() < deadline) {
+        startupTimer = setTimeout(() => {
+          if (current === generation) start(true);
+        }, 1500);
+      }
+    }
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.enabled) return;
     if (changes.enabled.newValue) {
       lastDiagnostic = "";
+      nextAttemptAt = 0;
       start();
       reportRoot();
     }
     else {
       generation++;
       clearInterval(timer);
+      clearTimeout(startupTimer);
+      nextAttemptAt = 0;
     }
   });
   document.addEventListener("visibilitychange", () => {

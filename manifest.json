@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Logiscool Checkbox Helper",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Thử tick ô xác minh Cloudflare trên my.logiscool.com khi bạn bật hỗ trợ.",
   "minimum_chrome_version": "118",
   "homepage_url": "https://github.com/TDUmii/logiscool-checkbox-helper",
