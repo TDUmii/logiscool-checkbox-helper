@@ -48,12 +48,15 @@
     let reservation;
     try {
       if (!await enabled()) return;
+      const settings = await chrome.storage.local.get(["cookieBackgroundEnabled","cookieNextBackgroundAt"]);
+      if (settings.cookieBackgroundEnabled !== false && !Number.isFinite(settings.cookieNextBackgroundAt)) {
+        await chrome.storage.local.set({cookieNextBackgroundAt:Date.now()+30*MINUTE});
+      }
       const saved = await chrome.storage.session.get("cookieRetryAt");
       if (saved.cookieRetryAt > Date.now()) return;
       const tabs = await chrome.tabs.query({url: ORIGIN + "/app/*"});
       const owner = (await chrome.storage.session.get("cookieBackgroundTab")).cookieBackgroundTab;
       if (!tabs.some(tab=>tab.id!==owner)) return;
-      const settings = await chrome.storage.local.get("cookieBackgroundEnabled");
       let sawReady = false;
       for (const tab of tabs.slice(0, 4)) {
         if (tab.id===owner && settings.cookieBackgroundEnabled===false) continue;
@@ -75,7 +78,8 @@
         if (!await enabled()) return;
         const [claim] = await chrome.scripting.executeScript({target:{tabId:tab.id,documentIds:[read.documentId]},world:"MAIN",func:logiscoolRewardOperation,args:["collect",name]});
         const confirmed = claim?.result?.status === "CREDIT_CONFIRMED" && claim.result.serverStatisticIncreased === true;
-        await chrome.storage.local.set({cookieLastResult:confirmed?"CONFIRMED":"WAITING",cookieLastCheckedAt:Date.now()});
+        const reason = ["NO_CREDIT_OBSERVED","NOT_AVAILABLE","COLLECT_ERROR"].includes(claim?.result?.status) ? claim.result.status : "UNKNOWN_RESULT";
+        await chrome.storage.local.set({cookieLastResult:confirmed?"CONFIRMED":"WAITING",cookieLastReason:confirmed?null:reason,cookieLastCheckedAt:Date.now()});
         await chrome.storage.session.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:!confirmed}});
         if (!confirmed) {
           await chrome.storage.session.set({[key]:{documentId:read.documentId,names:[...attempted,name],stopped:true},cookieRetryAt:Date.now()+30*MINUTE});
@@ -86,7 +90,7 @@
     } catch {
       if (reservation) await chrome.storage.session.set({[reservation.key]:{documentId:reservation.documentId,names:reservation.names,stopped:true}}).catch(()=>{});
       await chrome.storage.session.set({cookieRetryAt:Date.now()+30*MINUTE}).catch(()=>{});
-      await chrome.storage.local.set({cookieLastResult:"WAITING",cookieLastCheckedAt:Date.now()}).catch(()=>{});
+      await chrome.storage.local.set({cookieLastResult:"WAITING",cookieLastReason:"CHECK_ERROR",cookieLastCheckedAt:Date.now()}).catch(()=>{});
     } finally { running = false; }
   }
 
