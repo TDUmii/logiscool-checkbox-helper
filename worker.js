@@ -1,3 +1,4 @@
+importScripts("reward-operation.js", "rewards.js");
 importScripts("updates.js");
 
 const PREFIX = "logiscool-helper:";
@@ -76,7 +77,7 @@ async function diagnose(tabId, hint = {}) {
   } catch { /* A tab opened before installation has no content script. */ }
   if (!current() || !await enabled()) return;
   if (!root || typeof root.documentKey !== "string" || !isRootURL(root.href)) {
-    await show("LOAD", "chưa nạp mã hỗ trợ; tải lại tab Logiscool một lần");
+    await show("LOAD", "chưa nạp mã hỗ trợ; kiểm tra quyền website và Reload tiện ích");
     return;
   }
   const keys = ["outcome:" + tabId, "attempt:" + tabId];
@@ -274,6 +275,17 @@ async function updateAction(on) {
   await chrome.action.setTitle({ title: "Logiscool Helper: " + (on ? "đang bật; bấm để tắt" : "đang tắt; bấm để bật") });
 }
 
+async function wakeExisting(tabId) {
+  try {
+    await chrome.tabs.sendMessage(tabId, {type:PREFIX+"status"}, {frameId:0});
+  } catch {
+    // Reloading an unpacked extension does not inject into documents already open.
+    // Inject only our bundled helper; the user's document is never reloaded.
+    await chrome.scripting.executeScript({target:{tabId,allFrames:true},files:["content.js"]});
+  }
+  await chrome.tabs.sendMessage(tabId, {type:PREFIX+"wake"});
+}
+
 chrome.action.onClicked.addListener(async () => {
   const on = !await enabled();
   const tabs = await chrome.tabs.query({ url: ORIGIN + "/*" });
@@ -285,7 +297,7 @@ chrome.action.onClicked.addListener(async () => {
   // Publish enabled only after ON/OFF is drawn; a scan outcome must win over it.
   await chrome.storage.local.set({ enabled: on });
   for (const tab of tabs) {
-    try { await chrome.tabs.sendMessage(tab.id, { type: PREFIX + "wake" }); } catch { /* Diagnose below shows LOAD. */ }
+    if (on) { try { await wakeExisting(tab.id); } catch { /* Diagnose below reports unavailable scripts. */ } }
     if (on) await diagnose(tab.id);
   }
 });
@@ -294,14 +306,24 @@ chrome.tabs.onRemoved.addListener(tabId => {
   revisions.delete(tabId);
   chrome.storage.session.remove(["attempt:" + tabId, "outcome:" + tabId]).catch(() => {});
 });
-chrome.runtime.onInstalled.addListener(() => { updateAction().catch(console.error); });
+chrome.runtime.onInstalled.addListener(() => {
+  (async()=>{
+    await updateAction();
+    if (!await enabled()) return;
+    const tabs = await chrome.tabs.query({url:ORIGIN+"/*"});
+    for (const tab of tabs) {
+      try { await wakeExisting(tab.id); } catch { /* Host permissions or a closed tab can prevent injection. */ }
+      await diagnose(tab.id);
+    }
+  })().catch(console.error);
+});
 chrome.runtime.onStartup.addListener(() => {
   (async () => {
     await updateAction();
     if (!await enabled()) return;
     const tabs = await chrome.tabs.query({ url: ORIGIN + "/*" });
     for (const tab of tabs) {
-      try { await chrome.tabs.sendMessage(tab.id, { type: PREFIX + "wake" }); } catch { /* Restored tabs may still be loading. */ }
+      try { await wakeExisting(tab.id); } catch { /* Restored tabs may still be loading. */ }
       await diagnose(tab.id);
     }
   })().catch(console.error);

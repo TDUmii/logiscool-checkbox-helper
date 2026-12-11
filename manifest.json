@@ -1,21 +1,47 @@
 {
   "manifest_version": 3,
   "name": "Logiscool Checkbox Helper",
-  "version": "0.2.1",
-  "description": "Thử tick ô xác minh Cloudflare trên my.logiscool.com khi bạn bật hỗ trợ.",
+  "version": "0.3.0",
+  "description": "Hỗ trợ xác minh và tự thu thập cookie trong Logiscool, không chuyển tab đang dùng.",
   "minimum_chrome_version": "118",
   "homepage_url": "https://github.com/TDUmii/logiscool-checkbox-helper",
-  "icons": { "128": "icon128.png" },
-  "permissions": ["debugger", "storage", "alarms", "notifications"],
-  "host_permissions": ["https://my.logiscool.com/*", "https://challenges.cloudflare.com/*", "https://api.github.com/*"],
-  "background": { "service_worker": "worker.js" },
-  "action": { "default_title": "Logiscool Helper: bấm để bật hỗ trợ tick", "default_icon": "icon128.png" },
+  "icons": {
+    "128": "icon128.png"
+  },
+  "permissions": [
+    "debugger",
+    "storage",
+    "alarms",
+    "notifications",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://my.logiscool.com/*",
+    "https://challenges.cloudflare.com/*",
+    "https://api.github.com/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "Logiscool Helper: bấm để bật hỗ trợ xác minh và thu thập cookie",
+    "default_icon": "icon128.png"
+  },
   "content_scripts": [
     {
-      "matches": ["https://my.logiscool.com/*", "https://challenges.cloudflare.com/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://my.logiscool.com/*",
+        "https://challenges.cloudflare.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "all_frames": true,
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
 }

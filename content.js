@@ -8,6 +8,8 @@
     location.pathname.startsWith("/cdn-cgi/challenge-platform/") &&
     location.pathname.includes("/turnstile/") && window !== window.top && window.parent === window.top;
   if (!rootDocument && !widgetDocument) return;
+  if (globalThis.__logiscoolHelperRuntime === chrome.runtime) return;
+  globalThis.__logiscoolHelperRuntime = chrome.runtime;
 
   const documentKey = crypto.randomUUID();
   let timer;
@@ -165,8 +167,9 @@
     await chrome.runtime.sendMessage({ type: PREFIX + "diagnostic", reason: state.reason, inputCount: state.inputCount, detail: state.detail });
   }
 
-  function reportRoot() {
-    if (rootDocument) chrome.runtime.sendMessage({ type: PREFIX + "root-ready" }).catch(() => {});
+  async function reportRoot() {
+    try { if (rootDocument) await chrome.runtime.sendMessage({ type: PREFIX + "root-ready" }); }
+    catch { /* Old document callbacks can outlive an unpacked extension reload. */ }
   }
 
   async function scan() {

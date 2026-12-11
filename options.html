@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cài đặt Logiscool Helper</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;color:#213b30;background:#f5f8f5;max-width:640px;margin:48px auto;padding:24px}main{background:white;border:1px solid #d6e2d8;border-radius:16px;padding:28px}h1{font-size:24px;margin-top:0}label{display:flex;gap:12px;align-items:start}input{width:20px;height:20px;margin-top:4px;accent-color:#315c45}p{color:#486052}output{display:block;border-top:1px solid #d6e2d8;padding-top:16px}
+</style>
+<main>
+<h1>Logiscool Helper</h1>
+<p>Bấm biểu tượng tiện ích để bật hoặc tắt hỗ trợ xác minh và tự thu thập cookie.</p>
+<label><input type="checkbox" id="background"><span>Kiểm tra bằng tab nền riêng mỗi 30 phút</span></label>
+<p>Giữ nguyên tab và vị trí cuộn của bạn. Tab nền khởi động lại Logiscool để tạo lượt chọn vị trí cookie tiếp theo. Tiện ích chỉ tiếp tục thu thập khi xác nhận được chỉ số thưởng từ ứng dụng. Nếu bạn mở tab nền để sử dụng, tiện ích ngừng quản lý tab đó.</p>
+<p>Khi tắt lựa chọn này, tiện ích chỉ tự nhận cookie trong các phiên Logiscool bạn mở. Cần giữ ít nhất một tab Logiscool để kiểm tra nền.</p>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="options.js"></script>
+</html>
