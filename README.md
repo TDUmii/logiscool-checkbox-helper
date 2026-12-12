@@ -1,91 +1,85 @@
 # Logiscool Checkbox Helper
 
-Extension cho Microsoft Edge và Google Chrome 118 trở lên, hỗ trợ tick ô **Verify you are human** và tự thu thập phần thưởng cookie trên `my.logiscool.com`. Cookie ở đây là phần thưởng trong ứng dụng.
+Tiện ích cho Microsoft Edge và Google Chrome từ phiên bản 118. Hỗ trợ thao tác với ô xác minh trên `my.logiscool.com` và thu thập phần thưởng cookie trong ứng dụng. Mặc định tiện ích ở trạng thái **OFF**.
 
-Không cần build, tài khoản dịch vụ hay thư viện ngoài. Mặc định tiện ích đang **OFF**; bấm biểu tượng extension để bật hoặc tắt cả hai chức năng.
+## Cài đặt hoặc cập nhật
 
-## Cài đặt
+1. Tải tệp ZIP của [bản phát hành mới nhất](https://github.com/TDUmii/logiscool-checkbox-helper/releases/latest) và giải nén vào một thư mục cố định.
+2. Mở `chrome://extensions` trên Chrome hoặc `edge://extensions` trên Edge. Bật **Chế độ dành cho nhà phát triển** (Developer mode).
+3. Chọn **Tải tiện ích đã giải nén** (Load unpacked) và chọn đúng thư mục có `manifest.json`. Nếu đã cài, thay các tệp trong thư mục cũ và bấm **Tải lại** (Reload) ở thẻ tiện ích.
+4. Ghim biểu tượng dấu tích. Bấm biểu tượng để bật hoặc tắt. Có thể dùng công tắc ở trang **Tùy chọn tiện ích** (Extension options).
+5. Đăng nhập MyLogiscool. Tiện ích nhận diện các trang đang mở khi được bật, không yêu cầu F5.
 
-1. Tải ZIP từ [bản phát hành mới nhất](https://github.com/TDUmii/logiscool-checkbox-helper/releases/latest) và giải nén.
-2. Mở `edge://extensions` hoặc `chrome://extensions`, bật **Developer mode**.
-3. Chọn **Load unpacked** và chọn thư mục có `manifest.json`.
-4. Ghim biểu tượng extension, bấm để chuyển **OFF → ON**.
-5. Giữ tab Logiscool mở. Khi ON, bản này tự nạp hỗ trợ vào các tab đã mở, không cần F5. Trạng thái ON được lưu cho các lần mở trang tiếp theo.
+Cài riêng trên từng trình duyệt và từng hồ sơ muốn dùng. Chrome và Edge có thể cùng nạp một thư mục, nhưng lưu công tắc, lịch kiểm tra và phiên đăng nhập riêng. Tránh bật nhiều bản cùng lúc cho một tài khoản vì các lịch này không đồng bộ với nhau.
 
-Nếu đang dùng một bản cũ từ thư mục khác, tắt bản đó trước khi bật bản mới để tránh hai bản cùng thao tác.
+## Khi bạn làm việc ở tab khác
 
-## Thông báo cập nhật
+Nhấp chuột phải vào biểu tượng tiện ích, mở **Tùy chọn tiện ích**.
 
-Extension kiểm tra bản phát hành ổn định mới trên GitHub khi cài đặt, khi khởi động trình duyệt và theo lịch mỗi 24 giờ, với tối đa một yêu cầu kiểm tra trong mỗi khoảng 24 giờ. Máy ngủ, mất mạng hoặc trình duyệt đóng có thể làm lần kiểm tra đến muộn.
+- **Dùng tab nền riêng** được bật sẵn. Khi hết vị trí có thể nhận, tiện ích có thể mở một tab riêng ở nền. Chỉ tab do tiện ích tạo và vẫn ở địa chỉ dự kiến mới được làm mới, tối đa mỗi 30 phút. Nếu bạn chuyển sang dùng tab đó, tiện ích ngừng quản lý nó.
+- **Tiếp tục khi đã đóng các tab Logiscool** mặc định tắt. Bật nếu muốn kiểm tra mà không cần tự giữ một tab MyLogiscool. Cần có cửa sổ trình duyệt thông thường đang mở. Khi mới bật mà chưa có tab ứng dụng hoặc lịch hoạt động trước đó, tiện ích có thể mở một tab nền ngay. Nếu vừa đóng tab riêng, tiện ích đợi ít nhất 30 phút trước khi tạo lại.
+- **Nhắc khi cần xác minh** mặc định bật. Nếu còn trang chờ xác minh sau 90 giây, tiện ích nhắc ở lượt kiểm tra tiếp theo, tối đa một lần cho đợt chờ đó và cách lần nhắc trước ít nhất 30 phút. Thông báo không tự chuyển tab.
+- **Quét ngay** yêu cầu kiểm tra các trang hiện có. Nút này vẫn tôn trọng thời gian chờ thu thập, lịch tab nền và các lượt chưa rõ kết quả.
 
-Khi phiên bản mới hơn bản đang cài xuất hiện, extension gửi thông báo một lần cho phiên bản đó. Bấm thông báo để mở trang Releases chính thức. Thông báo cần được trình duyệt và hệ điều hành cho phép hiển thị.
+Khi tắt **Dùng tab nền riêng**, tiện ích chỉ quét các phiên do bạn mở. Khi tắt công tắc chính, hỗ trợ xác minh và thu thập đều dừng. Tiện ích không đóng các tab của bạn.
 
-Bản cài bằng **Load unpacked** cập nhật thủ công: tải và giải nén bản mới, thay các tệp trong đúng thư mục đã nạp, rồi bấm **Reload** ở trang quản lý extension. Nếu trình duyệt yêu cầu chấp nhận quyền mới, xem và xác nhận trước khi bật lại. Các bản không tương thích về cấu trúc thư mục cần được nạp lại bằng **Load unpacked**.
+## Đọc trạng thái
 
-Thông báo này báo có bản mới; extension không tải hay chạy mã từ xa và không tự thay tệp đã cài.
+Phần trên cùng của trang tùy chọn cho biết kết quả **lượt quét** hiện tại. Dòng **Lần thử nhận gần nhất** được ghi riêng. Ví dụ, nếu lần trước nhận thành công nhưng trang mới đang chờ Cloudflare, bạn sẽ thấy cả hai thông tin cùng thời điểm tương ứng.
 
-## Tự thu thập cookie
+| Hiển thị | Ý nghĩa |
+| --- | --- |
+| Đã quét xong | Những trang sẵn sàng vừa được kiểm tra chưa có thêm vị trí phù hợp. |
+| Đang chờ xác minh | Trang chưa vào được ứng dụng. Nếu vẫn thấy ô xác minh, hãy hoàn tất trên tab đó. Tiện ích sẽ kiểm tra lại sau khi ứng dụng tải xong. |
+| Trình duyệt đã cho tab ngủ | Trang đang ngủ hoặc đã bị trình duyệt giải phóng. Tiện ích ưu tiên những tab còn phản hồi. |
+| Đang chờ lượt tiếp theo | Có vị trí có thể nhận, nhưng chưa qua thời gian chờ. |
+| Chưa xác nhận được lượt nhận | Ứng dụng chưa báo tăng chỉ số thu thập. Tiện ích tạm dừng trong tài liệu đó để tránh gửi trùng. |
+| Cần mở lại MyLogiscool | Tab riêng đã chuyển hướng. Kiểm tra đăng nhập trên trang MyLogiscool trước khi tiếp tục. |
 
-Khi ON, tiện ích kiểm tra phiên Logiscool đang mở mỗi phút. Mỗi lần worker khởi động, tiện ích kiểm tra và khôi phục lịch nếu lịch bị mất; lịch còn tồn tại được giữ nguyên. Nó đọc danh sách vị trí được phiên ứng dụng chọn, kể cả vị trí thuộc mục khác hoặc ngoài màn hình, và gọi hàm thu thập sẵn có của ứng dụng. Không chuyển mục, cuộn trang hoặc dùng chuột/phím hệ thống.
+Khi có nhiều tab, tiện ích dành một chỗ cho tab riêng và luân phiên các trang còn lại. Mỗi lượt đọc tối đa bốn trang, theo thứ tự, và có thể dừng sớm sau khi thử nhận một phần thưởng. Tiện ích bỏ qua các trang đang tải, bị đóng băng hoặc bị trình duyệt giải phóng. Trang không phản hồi có giới hạn thời gian đọc.
 
-Lịch kiểm tra tab nền được đặt ngay khi bật tiện ích, độc lập với thời gian chờ thu thập. Khi các tài liệu đã dừng, hết vị trí hoặc không phản hồi, thời gian chờ gửi không giữ lại việc mở tab nền đến hạn; các khoảng chờ không bị cộng dồn thành 60 phút.
-
-Một tab không phản hồi không khóa việc kiểm tra các tab khác hoặc lịch phục hồi tab nền. Kết quả của lượt nhận chưa rõ vẫn được giữ lại để tránh gửi trùng.
-
-Mỗi phút thử tối đa một cookie, tuần tự giữa các tab. Một lần nhận chỉ được xác nhận khi chỉ số cookie đã thu thập tăng qua trạng thái ứng dụng do server cập nhật. Số dư tăng riêng lẻ không đủ để xác nhận, vì ứng dụng còn có cơ chế hồi cookie. Lần thử được lưu trước khi gửi, gắn với đúng tài liệu; nếu kết quả không rõ, dừng nhận trong tài liệu đó. Trạng thái lần đã thử và giới hạn một phút được giữ cả khi Reload tiện ích; đóng tab sẽ xóa dấu lần thử của tab đó.
-
-Logiscool tạo lượt chọn vị trí ngẫu nhiên khi ứng dụng khởi động. Tiện ích không sửa lượt chọn, quyền tài khoản hay cờ đã thu thập. Để kiểm tra lượt tiếp theo mà không F5 tab bạn dùng, mặc định tiện ích có thể mở một tab nền riêng sau khi hết các vị trí đang có, rồi khởi động lại riêng tab đó tối đa mỗi 30 phút. Đây là lịch của tiện ích, không phải cam kết về thời điểm server có thưởng mới. Cần giữ ít nhất một tab Logiscool của bạn mở. Tham số tìm kiếm rỗng mặc định do ứng dụng thêm không làm mất quyền quản lý tab nền. Nếu bạn chuyển sang dùng tab nền hoặc đưa nó sang địa chỉ khác, tiện ích ngừng quản lý tab đó.
-
-Mở **Extension options / Cài đặt tiện ích** trong trang quản lý extension để tắt kiểm tra bằng tab nền hoặc xem kết quả thu thập gần nhất kèm lý do khi đang chờ. Khi tắt kiểm tra nền, tính năng tự nhận vẫn chạy trong các phiên Logiscool bạn tự mở. Khi tắt tiện ích bằng biểu tượng, cả nhận cookie và hỗ trợ xác minh đều dừng.
+Mỗi trang sẵn sàng được xét theo 26 vị trí đã biết, kể cả các mục khác hoặc ngoài màn hình. Số vị trí được xét không cho biết có bao nhiêu phần thưởng. Ứng dụng chọn vị trí khi khởi động và quyết định điều kiện thu thập. Khoảng 30 phút là lịch của tiện ích. Logiscool không nhất thiết cấp thưởng mới sau mỗi khoảng đó.
 
 ## Hỗ trợ xác minh
 
-- Chỉ hỗ trợ trang xác minh tại `https://my.logiscool.com` với widget Cloudflare trong iframe trực tiếp của trang.
-- Tìm đúng một checkbox chưa được chọn và vùng bấm đang hiển thị. Input ẩn được hỗ trợ khi có label liên kết đúng và không bị che.
-- Gửi thao tác riêng tới tab Logiscool đã được kiểm tra. Không chuyển tab, không đưa cửa sổ lên trước và không di chuyển con trỏ hay gửi phím hệ thống.
-- Khi ON đã được lưu, tự bắt đầu kiểm tra ở lần mở trang. Lỗi nạp script hoặc debugger đang bận được thử lại trong cửa sổ tối đa 90 giây.
-- Tối đa một lần thử mỗi tài liệu; có thời gian chờ 60 giây giữa các lần thử trong cùng tab. Không tự tải lại trang.
-- Nếu không xác định chắc chắn vị trí hoặc cấu trúc widget không được hỗ trợ, dừng để người dùng thao tác.
+Tiện ích chỉ hỗ trợ một ô xác minh đang hiển thị, không bị che, trên trang MyLogiscool có khung xác minh trực tiếp của Cloudflare. Mỗi tài liệu được thử tối đa một lần. Khi một trang mới xuất hiện ngay sau lần thử trước trong cùng tab, tiện ích đợi hết khoảng cách 60 giây trong giới hạn khởi động 90 giây. Nếu chưa xác định được đúng ô hoặc website yêu cầu tương tác khác, cần hoàn tất thủ công.
 
-## Trạng thái
+Không tự chuyển tab, đưa cửa sổ ra trước, cuộn trang, di chuyển con trỏ hay gõ phím hệ thống. Việc bấm ô không bảo đảm trang được chấp nhận. Tiện ích không thay đổi thời hạn xác minh và không tải lại trang đang chờ xác minh để thử liên tục. [Hướng dẫn của Cloudflare](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/resolve-challenge/) nêu các điều kiện trình duyệt cần có, gồm JavaScript và cookie của trang web.
 
-Đưa chuột lên biểu tượng để đọc thông báo chi tiết.
+Đưa chuột lên biểu tượng hoặc xem trang tùy chọn để đọc trạng thái.
 
 | Nhãn | Ý nghĩa |
 | --- | --- |
-| OFF / ON | Tiện ích đang tắt / bật |
-| LOAD | Chưa nạp được hỗ trợ; kiểm tra quyền website và Reload tiện ích |
-| FRM | Chưa nhận phản hồi từ iframe xác minh |
-| READY | Đang chờ nội dung trang và ô tick sẵn sàng |
-| BUSY | Debugger đang bận; đang chờ thử lại trong giới hạn thời gian |
-| BOX | Chưa tìm được vùng bấm phù hợp |
-| SCAN | Đã nhận diện widget và đang kiểm tra |
-| 1 | Đã gửi một lần tick, đang chờ kết quả từ website |
-| WAIT | Đã thử hoặc còn trong thời gian chờ |
-| ERR | Gặp lỗi; đọc tooltip để biết chi tiết |
+| OFF / ON | Đã tắt / bật. ON chỉ cho biết công tắc đang bật. |
+| LOAD / FRM | Chưa kết nối được với trang / khung xác minh. Kiểm tra quyền truy cập trang web của tiện ích trong đúng hồ sơ đang dùng. |
+| READY / SCAN | Đang chờ trang sẵn sàng / kiểm tra ô. |
+| BUSY | Một công cụ khác đang kiểm tra tab. |
+| BOX | Chưa tìm thấy đúng một ô có thể bấm an toàn. |
+| 1 | Đã gửi một lần bấm. Website quyết định kết quả. |
+| WAIT / ERR | Đang chờ hoặc đã thử / có lỗi. |
 
-## Quyền và dữ liệu
+## Xác nhận thưởng và chống gửi trùng
 
-| Quyền | Mục đích |
+Tiện ích kiểm tra khoảng mỗi phút và kiểm tra thêm khi trang tải xong. Sau mỗi lần thử, lịch được căn lại theo mốc chờ tiếp theo. Tiện ích khôi phục lịch bị mất khi tiến trình nền khởi động. Máy ngủ, tab bị tạm dừng hoặc trình duyệt đã đóng có thể làm lịch trễ.
+
+Trong một hồ sơ, chỉ thử tối đa một lần mỗi phút trên tất cả các tab. Lượt thử được lưu trước khi gọi chức năng thu thập sẵn có của ứng dụng. Chỉ xác nhận khi chỉ số thu thập tăng. Số dư tăng riêng lẻ chưa đủ để xác nhận vì có thể bao gồm phần hồi tự nhiên. Nếu một vị trí vừa biến mất trước khi gọi chức năng thu thập, tiện ích bỏ qua vị trí đó và có thể xét các vị trí khác ở lượt sau. Nếu đã gửi nhưng chưa rõ kết quả, tài liệu đó sẽ không gửi lần nữa, kể cả sau khi nạp lại tiện ích.
+
+## Cập nhật và quyền riêng tư
+
+Tiện ích kiểm tra [GitHub Releases](https://github.com/TDUmii/logiscool-checkbox-helper/releases/latest) khi cài đặt, lúc trình duyệt khởi động và theo lịch hằng ngày, tối đa một yêu cầu mỗi 24 giờ. Có thông báo cho mỗi bản ổn định mới hơn. Bấm thông báo cập nhật để mở trang tải. Bản cài bằng **Load unpacked** cần cập nhật thủ công. Tiện ích không tải hoặc chạy mã từ xa.
+
+| Quyền | Cách sử dụng |
 | --- | --- |
-| `debugger` | Gửi sự kiện chuột ở cấp trình duyệt. Đây là quyền mạnh, rộng hơn danh sách host; mã kiểm tra origin, tab và frame trước khi thao tác. Trình duyệt có thể hiện thanh thông báo gỡ lỗi trong thời gian ngắn. |
-| `storage` | Lưu ON/OFF, tùy chọn tab nền, trạng thái kết quả, thời gian chờ và trạng thái cập nhật cục bộ. |
-| `alarms` | Lên lịch kiểm tra cookie và phiên bản mới. |
-| `notifications` | Hiện thông báo khi có bản phát hành mới. |
-| `scripting` | Đọc danh sách vị trí cookie và gọi hàm thu thập của ứng dụng; nạp mã hỗ trợ vào tab đã mở mà không F5. |
-| `my.logiscool.com`, `challenges.cloudflare.com` | Nhận diện trang và widget xác minh. |
-| `api.github.com` | Đọc thông tin phiên bản tại endpoint GitHub Releases công khai của repo này. Không inject content script lên GitHub. |
+| `debugger` | Gửi thao tác tới đúng tab đã kiểm tra. Quyền này rộng hơn danh sách trang web. Trình duyệt có thể hiển thị thanh thông báo gỡ lỗi ngắn. |
+| `storage` | Lưu công tắc, lịch, trạng thái nhận, dấu chống gửi trùng, lần cập nhật và sự kiện gần nhất của tab nền. |
+| `alarms` | Kiểm tra phần thưởng và bản cập nhật. |
+| `notifications` | Nhắc xác minh và báo phiên bản mới khi được trình duyệt và hệ điều hành cho phép. |
+| `scripting` | Nạp hỗ trợ vào trang đã mở, kiểm tra vị trí và gọi chức năng nhận thưởng của ứng dụng. |
+| `my.logiscool.com`, `challenges.cloudflare.com` | Nhận diện ứng dụng và khung xác minh. |
+| `api.github.com` | Kiểm tra phiên bản tại địa chỉ cố định, không kèm thông tin đăng nhập. |
 
-Không đọc, sao chép hay xuất cookie trình duyệt hoặc token; không gửi địa chỉ tab, nội dung dự án, số dư, chỉ số thưởng, trạng thái xác minh hay dữ liệu chẩn đoán ra ngoài. Không đọc toàn bộ trạng thái tài khoản; chỉ dùng quyền truy cập phần cộng đồng, trạng thái sẵn sàng, danh sách vị trí và hai chỉ số thưởng để kiểm tra kết quả. Không lưu số dư hoặc chỉ số thưởng lâu dài. Yêu cầu kiểm tra phiên bản dùng URL cố định, không kèm thông tin đăng nhập. Không có máy chủ phân tích hoặc dịch vụ giải CAPTCHA bên ngoài.
+Dữ liệu chẩn đoán được lưu trên máy. Sự kiện gần nhất của tab nền chỉ gồm thời điểm, bước xử lý và mã lý do. Tiện ích không đọc cookie trình duyệt hay mã đăng nhập, không xuất nội dung dự án, tài khoản, địa chỉ tab hoặc chẩn đoán lên GitHub và không lưu lâu dài số dư hay chỉ số thưởng. Không thay đổi vị trí do ứng dụng chọn, quyền tài khoản hoặc số thưởng. Cấu trúc ứng dụng có thể thay đổi khiến việc nhận diện tạm thời không hoạt động.
 
-## Giới hạn
+## Phát hành
 
-Cấu trúc nội bộ của Logiscool có thể thay đổi; khi không nhận diện được ứng dụng hoặc không xác nhận được thưởng, tiện ích dừng thay vì gửi lặp. Tiện ích không bảo đảm server cấp thưởng cho mọi lượt chọn vị trí. Máy ngủ, trình duyệt đóng hoặc tab bị đóng băng có thể làm lịch kiểm tra trễ.
-
-Cloudflare và website quyết định kết quả xác minh. Widget có thể thay đổi hoặc từ chối thao tác tự động; extension không bảo đảm mọi lần truy cập đều được chấp nhận và không kéo dài hiệu lực xác minh. Iframe lồng nhau, pinch zoom hoặc cấu trúc không được nhận diện sẽ cần thao tác thủ công.
-
-Một công cụ khác đang giữ debugger của tab có thể làm thao tác phải chờ. Extension tự thử lại trong giới hạn 90 giây. Nếu vẫn chưa có kết quả sau thời gian này, kết thúc phiên kiểm tra đó và thao tác thủ công hoặc thử ở lần truy cập sau.
-
-## Phát hành phiên bản mới
-
-Tăng `version` trong `manifest.json`, tạo ZIP chứa các tệp chạy và README, rồi xuất bản một GitHub Release ổn định có tag `vX.Y.Z` khớp phiên bản. Chỉ tạo commit hoặc tag mà không xuất bản Release sẽ không kích hoạt thông báo phiên bản mới.
+Tăng `version` trong `manifest.json`, tạo ZIP gồm các tệp chạy và README rồi phát hành một GitHub Release ổn định có tag `vX.Y.Z` khớp phiên bản. Chỉ tạo commit hoặc tag sẽ chưa kích hoạt thông báo.

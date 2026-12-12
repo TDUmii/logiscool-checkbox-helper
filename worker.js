@@ -94,7 +94,9 @@ async function diagnose(tabId, hint = {}) {
   }
   const previous = saved[keys[1]];
   if (previous && (previous.documentKey === root.documentKey || Date.now() - previous.at < COOLDOWN)) {
-    await show("WAIT", "đã có lần thử; hãy tick tay hoặc tải lại sau 60 giây");
+    await show("WAIT", previous.documentKey === root.documentKey ?
+      "đã thử một lần trên trang này. Nếu vẫn chờ, hãy xác minh thủ công." :
+      "đang chờ đủ 60 giây từ lần trước. Bạn không cần tải lại trang.");
     return;
   }
   if (hint.reason === "ERR") {
@@ -116,7 +118,7 @@ async function diagnose(tabId, hint = {}) {
     return;
   }
   if (!widget?.ready || !isWidgetURL(widget.url)) {
-    await show("FRM", "không kết nối được iframe; kiểm tra quyền challenges.cloudflare.com rồi tải lại tab");
+    await show("FRM", "chưa kết nối được khung xác minh. Kiểm tra quyền truy cập challenges.cloudflare.com.");
     return;
   }
   if (!await targetTab(tabId, root.href)) {
@@ -163,9 +165,15 @@ async function attempt(sender) {
     if (!point || point.retry) return await waitForReady();
     if (!validPoint(point)) throw new Error("Không xác định được đúng ô tick đang hiển thị; hãy tick tay.");
     const previous = (await chrome.storage.session.get(key))[key];
-    if (previous && (previous.documentKey === point.documentKey || Date.now() - previous.at < COOLDOWN)) {
-      await terminalBadge(tabId, point.documentKey, "WAIT", "đã thử ở trang này; hãy tick tay hoặc tải lại sau 60 giây", "#895515");
+    if (previous?.documentKey === point.documentKey) {
+      await terminalBadge(tabId, point.documentKey, "WAIT", "đã thử trên trang này. Nếu vẫn chờ, hãy xác minh thủ công.", "#895515");
       return { retry: false };
+    }
+    const remaining = previous?.at + COOLDOWN - Date.now();
+    if (remaining > 0) {
+      // A new page has no outcome yet. Leave its first attempt pending within the startup window.
+      await badge(tabId, "WAIT", "đang chờ đủ 60 giây từ lần trước. Bạn không cần tải lại trang.", "#895515");
+      return { retry: true, reason: "WAIT", retryAfterMs: remaining };
     }
 
     try {
@@ -244,6 +252,12 @@ async function attempt(sender) {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!message || typeof message.type !== "string") return;
+  if (message.type === PREFIX + "set-enabled" && sender.id === chrome.runtime.id &&
+      sender.url === chrome.runtime.getURL("options.html") && sender.frameId === 0 &&
+      typeof message.enabled === "boolean") {
+    setEnabled(message.enabled).then(() => respond(true), () => respond(false));
+    return true;
+  }
   if (message.type === PREFIX + "root-ready" && validRootSender(sender)) {
     (async () => {
       if (!await enabled()) return;
@@ -286,45 +300,37 @@ async function wakeExisting(tabId) {
   await chrome.tabs.sendMessage(tabId, {type:PREFIX+"wake"});
 }
 
-chrome.action.onClicked.addListener(async () => {
-  const on = !await enabled();
+async function wakeOpenTabs(tabs) {
+  await Promise.allSettled(tabs.filter(tab => !tab.discarded && !tab.frozen && tab.status !== "loading")
+    .map(async tab => {
+      try { await wakeExisting(tab.id); } catch { /* Diagnose reports unavailable scripts. */ }
+      await diagnose(tab.id);
+    }));
+}
+
+async function setEnabled(on) {
   const tabs = await chrome.tabs.query({ url: ORIGIN + "/*" });
   await updateAction(on);
-  for (const tab of tabs) {
+  await Promise.allSettled(tabs.map(tab => {
     revisions.set(tab.id, (revisions.get(tab.id) || 0) + 1);
-    await badge(tab.id, on ? "ON" : "OFF", on ? "đang bật; bấm để tắt" : "đang tắt; bấm để bật", on ? "#315c45" : "#687078");
-  }
-  // Publish enabled only after ON/OFF is drawn; a scan outcome must win over it.
+    return badge(tab.id, on ? "ON" : "OFF", on ? "đang bật, bấm để tắt" : "đang tắt, bấm để bật", on ? "#315c45" : "#687078");
+  }));
+  // Publish after drawing the default badge so that a more specific outcome wins.
   await chrome.storage.local.set({ enabled: on });
-  for (const tab of tabs) {
-    if (on) { try { await wakeExisting(tab.id); } catch { /* Diagnose below reports unavailable scripts. */ } }
-    if (on) await diagnose(tab.id);
-  }
-});
+  if (on) void wakeOpenTabs(tabs);
+}
+
+chrome.action.onClicked.addListener(async () => setEnabled(!await enabled()));
 
 chrome.tabs.onRemoved.addListener(tabId => {
   revisions.delete(tabId);
   chrome.storage.session.remove(["attempt:" + tabId, "outcome:" + tabId]).catch(() => {});
 });
-chrome.runtime.onInstalled.addListener(() => {
-  (async()=>{
-    await updateAction();
-    if (!await enabled()) return;
-    const tabs = await chrome.tabs.query({url:ORIGIN+"/*"});
-    for (const tab of tabs) {
-      try { await wakeExisting(tab.id); } catch { /* Host permissions or a closed tab can prevent injection. */ }
-      await diagnose(tab.id);
-    }
-  })().catch(console.error);
-});
-chrome.runtime.onStartup.addListener(() => {
-  (async () => {
-    await updateAction();
-    if (!await enabled()) return;
-    const tabs = await chrome.tabs.query({ url: ORIGIN + "/*" });
-    for (const tab of tabs) {
-      try { await wakeExisting(tab.id); } catch { /* Restored tabs may still be loading. */ }
-      await diagnose(tab.id);
-    }
-  })().catch(console.error);
-});
+
+async function restore() {
+  const on = await enabled();
+  await updateAction(on);
+  if (on) await wakeOpenTabs(await chrome.tabs.query({url:ORIGIN + "/*"}));
+}
+chrome.runtime.onInstalled.addListener(() => void restore().catch(()=>{}));
+chrome.runtime.onStartup.addListener(() => void restore().catch(()=>{}));

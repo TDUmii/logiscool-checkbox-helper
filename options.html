@@ -1,18 +1,101 @@
 <!doctype html>
 <html lang="vi">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cài đặt Logiscool Helper</title>
+<link rel="icon" href="icon128.png">
 <style>
-body{font:16px/1.6 system-ui,sans-serif;color:#213b30;background:#f5f8f5;max-width:640px;margin:48px auto;padding:24px}main{background:white;border:1px solid #d6e2d8;border-radius:16px;padding:28px}h1{font-size:24px;margin-top:0}label{display:flex;gap:12px;align-items:start}input{width:20px;height:20px;margin-top:4px;accent-color:#315c45}p{color:#486052}output{display:block;border-top:1px solid #d6e2d8;padding-top:16px}
+:root{color-scheme:light;--ink:#193529;--sub:#51675d;--green:#28583f;--line:#dce6df;--tint:#edf6ef;--surface:#fff;--page:#f3f6f3;--amber:#854817;--warm:#fff3df}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--page);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:736px;margin:clamp(24px,6vh,80px) auto;padding:0 20px 32px}
+header,.row,.between,footer{display:flex;align-items:center;gap:16px}
+header{margin:0 2px 24px}
+img{width:44px;height:44px;border-radius:12px}
+h1,h2,p,dl,dd{margin:0}
+h1{font-size:22px;letter-spacing:-.5px;line-height:1.22}
+h2{font-size:17px;letter-spacing:-.2px}
+p,dt,small,footer{color:var(--sub);font-size:14px}
+small{display:block;margin-top:3px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:18px;margin-bottom:16px;padding:22px 24px}
+.between,footer{justify-content:space-between}
+.title{display:flex;align-items:center;gap:9px;font-weight:650;font-size:17px}
+.title::before{content:"";width:10px;height:10px;border-radius:100%;background:#277344;flex:none}
+[data-tone="attention"] .title::before{background:#b86719}
+[data-tone="muted"] .title::before{background:#89948f}
+#hint{margin:6px 0 0 19px}
+#access,#issue{padding:12px 16px;background:var(--warm);color:var(--amber);border-radius:12px;margin-bottom:16px}
+button{display:flex;align-items:center;justify-content:center;gap:7px;flex:none;line-height:1.45;font-family:inherit;font-weight:600;font-size:14px;color:var(--green);background:var(--tint);border:1px solid transparent;padding:10px 15px;border-radius:10px;cursor:pointer}
+button:hover:enabled{border-color:var(--green)}
+button:disabled{opacity:.6;cursor:default}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #519e79;outline-offset:4px}
+dl{border-top:1px solid var(--line);margin-top:18px;padding-top:13px;font-size:14px;font-variant-numeric:tabular-nums}
+dl div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:4px 0}
+dt{flex:none}
+dd{text-align:right;font-weight:550}
+#detail{margin-top:10px;color:var(--sub);font-size:13px}
+#verification{margin-top:12px;padding:10px 13px;color:var(--amber);background:var(--warm);border-radius:10px;font-size:14px}
+#detail:empty{display:none}
+.row{padding:16px 0;border-top:1px solid var(--line);cursor:pointer;justify-content:space-between}
+.row:first-of-type{margin-top:14px}
+.row:last-child{padding-bottom:0}
+.row strong{font-size:15px;font-weight:600}
+.row:has(input:disabled){opacity:.55;cursor:default}
+input[role="switch"]{appearance:none;flex:none;width:42px;height:24px;background:#839188;border-radius:24px;padding:3px;margin:0;cursor:pointer}
+input[role="switch"]::before{content:"";display:block;background:white;border-radius:100%;width:18px;height:18px;box-shadow:0 1px 3px #0002}
+input[role="switch"]:checked{background:var(--green)}
+input[role="switch"]:checked::before{transform:translateX(18px)}
+input:disabled{cursor:default}
+.master{margin-left:auto;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;white-space:nowrap}
+footer{font-size:13px;padding:0 3px;align-items:baseline}
+a{color:var(--green);white-space:nowrap;text-underline-offset:3px}
+@media(max-width:560px){
+ main{padding:0 14px 24px}section{padding:18px}
+ header{gap:10px;flex-wrap:wrap}h1{font-size:19px}img{width:36px;height:36px}
+ .between,footer{align-items:start;flex-direction:column;gap:10px}button{width:100%}
+ dl div{display:block;padding:6px 0}dd{text-align:left}#hint{margin-left:0}
+}
+@media(prefers-color-scheme:dark){
+ :root{color-scheme:dark;--ink:#e3eee7;--sub:#afc3b7;--green:#a4dfbc;--line:#35483c;--tint:#263f31;--surface:#1c2a22;--page:#121d17;--warm:#42311d;--amber:#ffdda7}
+ input[role="switch"]:checked{background:#378058}.title::before{background:#8cdaa8}
+}
+@media(forced-colors:active){input[role="switch"]{appearance:auto}}
 </style>
+</head>
+<body>
 <main>
-<h1>Logiscool Helper</h1>
-<p>Bấm biểu tượng tiện ích để bật hoặc tắt hỗ trợ xác minh và tự thu thập cookie.</p>
-<label><input type="checkbox" id="background"><span>Kiểm tra bằng tab nền riêng mỗi 30 phút</span></label>
-<p>Giữ nguyên tab và vị trí cuộn của bạn. Tab nền khởi động lại Logiscool để tạo lượt chọn vị trí cookie tiếp theo. Tiện ích chỉ tiếp tục thu thập khi xác nhận được chỉ số thưởng từ ứng dụng. Nếu bạn mở tab nền để sử dụng, tiện ích ngừng quản lý tab đó.</p>
-<p>Khi tắt lựa chọn này, tiện ích chỉ tự nhận cookie trong các phiên Logiscool bạn mở. Cần giữ ít nhất một tab Logiscool để kiểm tra nền.</p>
-<output id="status" aria-live="polite"></output>
+  <header>
+    <img src="icon128.png" alt="">
+    <div><h1>Logiscool Helper</h1><small id="version"></small></div>
+    <label class="master"><span id="power">Đang tải</span><input type="checkbox" role="switch" id="enabled" aria-label="Bật Logiscool Helper" disabled></label>
+  </header>
+  <p id="access" role="status" hidden></p>
+  <p id="issue" role="alert" hidden></p>
+  <section id="overview" data-tone="muted" aria-label="Trạng thái thu thập">
+    <div class="between">
+      <div aria-live="polite"><output class="title" id="status">Đang đọc trạng thái…</output><p id="hint"></p></div>
+      <button type="button" id="scan" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg>
+        <span id="scanText">Quét ngay</span>
+      </button>
+    </div>
+    <dl>
+      <div><dt>Lượt quét gần nhất</dt><dd id="lastScan">—</dd></div>
+      <div><dt>Lần thử nhận gần nhất</dt><dd id="lastClaim">—</dd></div>
+      <div><dt>Tab nền</dt><dd id="next">—</dd></div>
+    </dl>
+    <p id="verification" hidden></p>
+    <p id="detail"></p>
+  </section>
+  <section aria-labelledby="settings">
+    <h2 id="settings">Chạy trong nền</h2>
+    <label class="row"><span><strong>Dùng tab nền riêng</strong><small>Khi hết vị trí, chỉ tab riêng được làm mới, tối đa mỗi 30 phút. Nếu bạn chuyển sang tab này, tiện ích sẽ ngừng làm mới nó.</small></span><input type="checkbox" role="switch" id="background"></label>
+    <label class="row"><span><strong>Tiếp tục khi đã đóng các tab Logiscool</strong><small>Cho phép mở một tab Logiscool ở nền khi trình duyệt đang chạy. Bạn vẫn làm việc ở tab hiện tại.</small></span><input type="checkbox" role="switch" id="standalone"></label>
+    <label class="row"><span><strong>Nhắc khi cần xác minh</strong><small>Nếu trang vẫn đang chờ sau 90 giây, nhắc một lần. Tiện ích tự quét tiếp khi trang sẵn sàng.</small></span><input type="checkbox" role="switch" id="notify"></label>
+  </section>
+  <footer><span>Cài đặt tự lưu riêng trong từng trình duyệt.</span><a href="https://github.com/TDUmii/logiscool-checkbox-helper/releases/latest" target="_blank" rel="noreferrer">Bản phát hành ↗</a></footer>
 </main>
 <script src="options.js"></script>
+</body>
 </html>

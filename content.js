@@ -100,6 +100,8 @@
 
   function rootStatus() {
     if (!rootDocument) return null;
+    const status = { documentKey, href: location.href, challenge: /just a moment/i.test(document.title), frameCount: 0, focused: document.hasFocus() };
+    if (!status.challenge) return status;
     let frameCount = 0;
     for (const element of elements()) {
       if (element.tagName !== "IFRAME") continue;
@@ -109,7 +111,7 @@
             url.pathname.includes("/turnstile/")) frameCount++;
       } catch { /* Ignore unrelated frames. */ }
     }
-    return { documentKey, href: location.href, challenge: /just a moment/i.test(document.title), frameCount, focused: document.hasFocus() };
+    return { ...status, frameCount };
   }
 
   function framePoint(frameURL, point) {
@@ -202,7 +204,8 @@
       if (response?.retry) {
         if (response.reason === "OFF") { clearInterval(timer); return; }
         const delay = Number.isFinite(response.retryAfterMs) ? response.retryAfterMs : 1500;
-        nextAttemptAt = Date.now() + Math.max(750, Math.min(5000, delay));
+        const maxDelay = response.reason === "WAIT" ? 60_000 : 5000;
+        nextAttemptAt = Date.now() + Math.max(750, Math.min(maxDelay, delay));
         return;
       }
       if (!response?.retry) {
@@ -221,7 +224,8 @@
     if (Date.now() > deadline) return;
     try {
       const allowed = await chrome.runtime.sendMessage({ type: PREFIX + "allowed" });
-      if (current !== generation || allowed !== true) return;
+      if (current !== generation || allowed === false) return;
+      if (allowed !== true) throw new Error("Startup pending");
       timer = setInterval(scan, 750);
       await scan();
     } catch {

@@ -1,9 +1,20 @@
 async function logiscoolRewardOperation(mode = "read", name = null) {
-  if (location.origin !== "https://my.logiscool.com" || !location.pathname.startsWith("/app/") || /just a moment/i.test(document.title)) return {status:"NOT_APP"};
+  if (location.origin !== "https://my.logiscool.com" || !location.pathname.startsWith("/app/")) return {status:"NOT_APP"};
+  if (/^just a moment(?:[.…\s]|$)/i.test(document.title.trim()) ||
+      document.querySelector?.("#challenge-running, #challenge-stage, #challenge-form[action*='__cf_chl']")) {
+    return {status:mode === "read" ? "VERIFY" : "NOT_AVAILABLE"};
+  }
   const names = ["aside-avatar","feed","digital-mission-banner","new-project","quiz-result-list","my-projects-list","notification-list","certificate-list","profile-trophy","popular-shared-projects","new-project-dialog","my-projects-filters","discover-projects-list","home-quiz-list","coding-challenge","highlighted-high-score-game","high-score-game-list","mini-challenge-list","avatar-list","dm2021-achi-list","theme-list","secret-code-unlocker","prev-event-list","bio-input","community-page-title","halloween-footer"];
   function findApp() {
     let root;
-    for (const element of [document.getElementById("root"),document.body,...[...document.querySelectorAll("body *")].slice(0,250)]) {
+    function* roots() {
+      yield document.getElementById("root");
+      yield document.body;
+      if (!document.body || !document.createTreeWalker) return;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+      for (let count=0;count<250 && walker.nextNode();count++) yield walker.currentNode;
+    }
+    for (const element of roots()) {
       if (!element) continue;
       const key = Object.keys(element).find(key=>/^__react(?:Container|Fiber|InternalInstance)\$/.test(key));
       if (key) {root=element[key];break;}
@@ -44,7 +55,7 @@ async function logiscoolRewardOperation(mode = "read", name = null) {
   if(!app)return {status:"UNSUPPORTED_APP"};
   const state=numbers(app);
   const eligible=names.filter(point=>app.hunt.isSpawnPointVisible(point)===true);
-  const snapshot={status:state.ready && app.permitted && state.statistic!==null?"READY":"WAIT",...state,permitted:app.permitted,eligible};
+  const snapshot={status:state.ready && app.permitted && state.statistic!==null?"READY":"WAIT",...state,permitted:app.permitted,eligible,locationsChecked:names.length};
   if(mode==="read")return snapshot;
   if(mode!=="collect" || snapshot.status!=="READY" || !eligible.includes(name))return {status:"NOT_AVAILABLE"};
   const before={balance:state.balance,statistic:state.statistic};
