@@ -2,11 +2,12 @@
   const ORIGIN = "https://my.logiscool.com";
   const ALARM = "logiscool-helper-cookie-check";
   const MINUTE = 60_000;
+  const PAIR_DELAY = 5_000;
   const INTERVAL = 30*MINUTE;
   const BACKGROUND_URL = ORIGIN + "/app/my-projects/my-projects";
   const VERIFY_NOTICE = "logiscool-helper-verify";
   const SETTINGS = ["enabled", "cookieBackgroundEnabled", "cookieKeepRunning", "cookieNextBackgroundAt",
-    "cookieBackgroundEvent", "cookieRetryAt", "cookieNotifyVerification", "cookieKeepAwake"];
+    "cookieBackgroundEvent", "cookieRetryAt", "cookieNotifyVerification", "cookieKeepAwake", "cookiePairEnabled"];
   const settings = () => chrome.storage.local.get(SETTINGS);
   const enabled = async () => (await chrome.storage.local.get("enabled")).enabled === true;
   const standalone = prefs => prefs.cookieBackgroundEnabled !== false && prefs.cookieKeepRunning === true;
@@ -24,6 +25,11 @@
   let running = false;
   let rerun = false;
   let hydrationTimer;
+  let routeTimer;
+  let readRetryTimer;
+  let nextReadRetry = 0;
+  let pairTimer;
+  let pair;
   let slotChanges = Promise.resolve();
 
   // Activation, removal and navigation notifications can arrive between two storage awaits.
@@ -324,6 +330,7 @@
     }
     const candidates = ordered.slice(0,limit);
     if (owned) candidates.splice(cookieLastServed === owner ? 1 : 0,0,owned);
+    const active = ordered.find(t=>t.active);
     // Read the outstanding document before a different collection can change
     // the shared statistic. This is a read only, never a retry of the old call.
     if (proof) {
@@ -332,12 +339,15 @@
         const index = candidates.indexOf(pending);
         if (index >= 0) candidates.splice(index,1);
         candidates.unshift(pending);
-        if (candidates.length > 4) candidates.pop();
+        if (candidates.length > 4) {
+          const spare = candidates.findLastIndex(t=>t !== pending && t !== owned && t !== active);
+          candidates.splice(spare,1);
+        }
       }
     }
     // A successful claim ends the pass early. Rotate only past pages actually read.
-    return {candidates, nextAfter(tab) {
-      if (tab === owned || ordered.length < 2) return;
+    return {candidates, active, nextAfter(tab) {
+      if (tab === owned || ordered.length < 2 || ordered.indexOf(tab) >= limit) return;
       return ordered[(ordered.indexOf(tab) + 1) % ordered.length].id;
     }};
   }
@@ -361,7 +371,7 @@
     if (!scan.blocked || prefs.cookieNotifyVerification === false) {
       if (cookieVerifySince !== undefined) {
         await chrome.storage.session.remove("cookieVerifySince");
-          await bounded(chrome.notifications.clear(VERIFY_NOTICE),3_000).catch(()=>{});
+        await bounded(chrome.notifications.clear(VERIFY_NOTICE),3_000).catch(()=>{});
       }
       return;
     }
@@ -416,25 +426,56 @@
     return true;
   }
 
-  async function claim(tab, read, name, attempted, scan) {
+  // A pair is limited to two different, rendered offers in one document. If the
+  // worker restarts, only the durable, ordinary one-minute cooldown survives.
+  function cancelPair() {
+    clearTimeout(pairTimer);
+    pair = undefined;
+  }
+
+  function pairedOffer(tab, read, previous, name, prefs) {
+    if (!pair || prefs.cookiePairEnabled === false || pair.id !== tab.id || pair.url !== tab.url ||
+        pair.documentId !== read.documentId || pair.deadline !== prefs.cookieRetryAt ||
+        Date.now() < pair.readyAt || Date.now() >= pair.deadline ||
+        !previous || previous.stopped || previous.documentId !== read.documentId ||
+        previous.names?.at(-1) !== pair.previous || name === pair.previous) return false;
+    const state = read.result;
+    return !state.locationsFailed && state.statistic === pair.statistic &&
+      !state.eligible.includes(pair.previous) && state.onScreen?.includes(name) === true;
+  }
+
+  async function claim(tab, read, name, attempted, previous, scan, second = false) {
     const key = "cookieAttempts:" + tab.id;
     const attempt = {documentId:read.documentId,names:[...attempted,name],stopped:true};
+    if (previous?.documentId === read.documentId && previous.skipUntil > Date.now()) {
+      attempt.skipped = previous.skipped;
+      attempt.skipUntil = previous.skipUntil;
+    }
     const deadline = Date.now() + MINUTE;
+    const followUp = second ? {statistic:pair.statistic,previous:pair.previous} : null;
+    cancelPair();
     // Persist before dispatch. A worker restart must never replay an ambiguous result.
     await chrome.storage.session.remove("cookiePendingProof");
     await chrome.storage.local.set({[key]:attempt,cookieRetryAt:deadline});
-    if (!await enabled()) return;
+    const prefs = await settings();
+    if (!prefs.enabled || (second && prefs.cookiePairEnabled === false)) {
+      // No dispatch took place. Do not quarantine the page if the switch changed.
+      if (second) await chrome.storage.local.set({[key]:{...attempt,names:attempted,stopped:false}});
+      return;
+    }
     await chrome.storage.session.set({cookieLastServed:tab.id});
     let confirmed = false;
-    let reason;
+    let reason, creditedStatistic;
     try {
       const [result] = await bounded(chrome.scripting.executeScript({
         target:{tabId:tab.id,documentIds:[read.documentId]}, world:"MAIN",
-        func:logiscoolRewardOperation, args:["collect",name]
+        func:logiscoolRewardOperation, args:second ? ["collect",name,followUp] : ["collect",name]
       }),15_000);
       confirmed = result?.result?.status === "CREDIT_CONFIRMED" && result.result.serverStatisticIncreased === true;
+      creditedStatistic = result?.result?.after?.statistic;
       const status = result?.result?.status;
-      reason = ["NO_CREDIT_OBSERVED","NOT_AVAILABLE","COLLECT_ERROR"].includes(status) ? status : "UNKNOWN_RESULT";
+      reason = ["NOT_AVAILABLE","NOT_APP","UNSUPPORTED_APP"].includes(status) ? "NOT_AVAILABLE" :
+        ["NO_CREDIT_OBSERVED","COLLECT_ERROR"].includes(status) ? status : "UNKNOWN_RESULT";
     } catch (error) {
       reason = error?.message === "SCRIPT_TIMEOUT" ? "SCRIPT_TIMEOUT" : "CHECK_ERROR";
     }
@@ -445,21 +486,40 @@
     const changes = {cookieLastResult:result,cookieLastReason:confirmed ? null : reason,
       cookieLastCheckedAt:Date.now(),cookieRetryAt:retryAt,cookieDaily:await daily(confirmed,stopped)};
     const stored = (await chrome.storage.local.get(key))[key];
-    if (stored?.documentId === read.documentId) changes[key] = {...attempt,stopped};
+    if (stored?.documentId === read.documentId) {
+      changes[key] = !confirmed && reason === "NOT_AVAILABLE"
+        ? {...attempt,names:attempted,stopped:false,skipped:name,skipUntil:retryAt+MINUTE}
+        : {...attempt,stopped};
+    }
     await chrome.storage.local.set(changes);
     if (stopped && ["NO_CREDIT_OBSERVED","SCRIPT_TIMEOUT"].includes(reason) &&
         Number.isSafeInteger(read.result.statistic) && changes[key]) {
       await chrome.storage.session.set({cookiePendingProof:{id:tab.id,documentId:read.documentId,
         at:changes.cookieLastCheckedAt,name,before:read.result.statistic}});
+      scan.proofUntil = changes.cookieLastCheckedAt+5*MINUTE;
     }
     scan.state = confirmed ? "CONFIRMED" : stopped ? "UNCERTAIN" : "CHANGED";
+    if (confirmed || stopped) {
+      scan.remaining = Math.max(0,scan.remaining-1);
+      if (read.result.onScreen?.includes(name)) scan.onScreen = Math.max(0,scan.onScreen-1);
+      if (confirmed && second) scan.paired = true;
+    }
+    if (confirmed && !second && changes[key] && prefs.cookiePairEnabled !== false &&
+        read.result.onScreen?.includes(name) && !read.result.locationsFailed &&
+        Number.isSafeInteger(creditedStatistic) && creditedStatistic === read.result.statistic + 1) {
+      pair = {id:tab.id,url:tab.url,documentId:read.documentId,previous:name,statistic:creditedStatistic,
+        readyAt:Date.now()+PAIR_DELAY,deadline:retryAt};
+      scan.pairAt = pair.readyAt;
+      pairTimer = setTimeout(()=>void check(true),PAIR_DELAY+100);
+    }
     await alignAlarm(retryAt).catch(()=>{});
   }
 
   async function check(requestAgain = false) {
     if (running) { rerun ||= requestAgain; return; }
     running = true;
-    const scan = {total:0,read:0,ready:0,blocked:0,suspended:0,failed:0,loading:0,stopped:0,pending:0};
+    const scan = {total:0,read:0,ready:0,blocked:0,suspended:0,failed:0,loading:0,stopped:0,pending:0,
+      remaining:0,onScreen:0};
     let prefs, cursor, guard;
     try {
       prefs = await settings();
@@ -484,8 +544,11 @@
         scan.blocked = tabs.filter(challenge).length;
         return;
       }
-      const {candidates,nextAfter} = await pickTabs(tabs, owner, prefs, scan, proof);
+      if (pair && (pair.deadline <= Date.now() || prefs.cookiePairEnabled === false)) cancelPair();
+      const {candidates,active,nextAfter} = await pickTabs(tabs, owner, prefs, scan, proof || pair);
+      let choice;
       for (const tab of candidates) {
+        if (choice && !tab.active) continue;
         if (!await enabled()) return;
         cursor = nextAfter(tab) ?? cursor;
         scan.read++;
@@ -494,7 +557,11 @@
           [read] = await bounded(chrome.scripting.executeScript({
             target:{tabId:tab.id,frameIds:[0]},world:"MAIN",func:logiscoolRewardOperation,args:["read"]
           }),5_000);
-        } catch { scan.failed++; continue; }
+        } catch (error) {
+          scan.failed++;
+          if (error?.message === "SCRIPT_TIMEOUT") scan.readTimedOut = true;
+          continue;
+        }
         const result = read?.result;
         if (result?.status === "VERIFY") {
           scan.blocked++;
@@ -512,17 +579,25 @@
         scan.ready++;
         if (tab.id === owner && scan.slow) scan.slowReady = true;
         if (Number.isSafeInteger(result.locationsChecked) && result.locationsChecked > 0) {
-          scan.locations = result.locationsChecked;
+          scan.locations = Math.max(scan.locations || 0,result.locationsChecked);
         }
         if (result.locationsFailed) scan.partial = (scan.partial || 0) + 1;
         const key = "cookieAttempts:" + tab.id;
         const previous = (await chrome.storage.local.get(key))[key];
         const sameDocument = previous?.documentId === read.documentId;
+        const attempted = sameDocument && Array.isArray(previous.names) ? previous.names : [];
+        const offers = [...new Set(result.eligible.filter(point=>typeof point === "string" && !attempted.includes(point)))];
+        const onScreen = Array.isArray(result.onScreen)
+          ? [...new Set(result.onScreen.filter(point=>offers.includes(point)))] : [];
+        scan.remaining += offers.length;
+        scan.onScreen += onScreen.length;
         if (sameDocument && previous.stopped && !await confirmLate(tab, read, previous, scan)) {
+          if (proof?.id === tab.id && proof.documentId === read.documentId) scan.proofUntil = proof.at+5*MINUTE;
           scan.stopped++; continue;
         }
-        const attempted = sameDocument && Array.isArray(previous.names) ? previous.names : [];
-        const name = result.eligible.find(point => typeof point === "string" && !attempted.includes(point));
+        const available = point => !sameDocument || previous.skipped !== point || !(previous.skipUntil > Date.now());
+        const name = onScreen.find(available) || offers.find(available);
+        if (!name && offers.length) scan.pending++;
         if (!name) continue;
         let fresh;
         try { fresh = await getTab(tab.id); } catch { scan.failed++; continue; }
@@ -533,15 +608,52 @@
         if (tab.id === owner && (current.cookieBackgroundEnabled === false || await ownerId() !== owner ||
             fresh.active || fresh.pinned || (!personal && !standalone(current)))) continue;
         if (tab.id === owner && current.cookieKeepAwake !== false) guard = fresh;
-        if (current.cookieRetryAt > Date.now()) { scan.pending++; continue; }
+        const second = pairedOffer(tab,read,previous,name,current);
+        if (current.cookieRetryAt > Date.now() && !second) {
+          scan.pending++;
+          if (pair?.id === tab.id && pair.readyAt > Date.now()) scan.pairAt = pair.readyAt;
+          continue;
+        }
+        const focusOffer = fresh.active && onScreen.includes(name);
+        if (!choice || focusOffer || second) choice = {tab,read,name,attempted,previous,second,cursor:nextAfter(tab)};
+        // Only spend an extra read on the active page when it could change the
+        // choice. Empty scans still rotate the entire batch across many tabs.
+        if (!second && !focusOffer && active && !candidates.includes(active) && scan.read < 4) {
+          candidates.push(active);
+        }
+        if (second || focusOffer || !candidates.some(t=>t.active && t.id !== tab.id)) break;
+      }
+      if (choice) {
+        const {tab,read,name,attempted,previous,second} = choice;
+        cursor = choice.cursor;
         if (tab.id === owner && guard) {
           await changeSlot(()=>protect(guard));
-          if (await ownerId() !== owner) continue;
+          if (await ownerId() !== owner) return;
         }
-        await claim(tab, read, name, attempted, scan);
+        // Another tab may have taken several seconds to respond since this read.
+        const live = await getTab(tab.id);
+        const latest = await settings();
+        if (!latest.enabled || live.url !== tab.url || live.incognito || asleep(live) || challenge(live) ||
+            (navigating(live) && !(tab.id === owner && scan.slowReady && loadingAssets(live))) ||
+            (tab.id === owner && (live.active || live.pinned || latest.cookieBackgroundEnabled === false ||
+              (!personal && !standalone(latest)) || await ownerId() !== owner))) {
+          scan.state = "CHANGED";
+          return;
+        }
+        if (second ? !pairedOffer(live,read,previous,name,latest) : latest.cookieRetryAt > Date.now()) {
+          scan.pending++;
+          return;
+        }
+        await claim(tab, read, name, attempted, previous, scan, second);
         return;
       }
-      if (!scan.pending) await background(await siteTabs(),owner,scan);
+      // Retry a missed read once, independently of the normal background schedule.
+      if (scan.readTimedOut && !scan.ready && !scan.blocked && Date.now() >= nextReadRetry) {
+        nextReadRetry = Date.now()+MINUTE;
+        clearTimeout(readRetryTimer);
+        readRetryTimer = setTimeout(()=>void check(true),3_000);
+      }
+      if (!scan.pending && !(pair?.readyAt > Date.now())) await background(await siteTabs(),owner,scan);
     } catch {
       scan.state = "UNAVAILABLE";
     } finally {
@@ -563,6 +675,9 @@
   async function configure() {
     if (!await enabled()) {
       clearTimeout(hydrationTimer);
+      clearTimeout(routeTimer);
+      clearTimeout(readRetryTimer);
+      cancelPair();
       await chrome.alarms.clear(ALARM);
       await changeSlot(()=>protect(null));
       await chrome.storage.session.remove("cookieVerifySince");
@@ -610,26 +725,35 @@
   chrome.storage.onChanged.addListener((changes,area) => {
     if (area !== "local") return;
     if (changes.enabled) { void configure(); return; }
-    if (changes.cookieKeepRunning || changes.cookieBackgroundEnabled || changes.cookieNotifyVerification || changes.cookieKeepAwake) {
+    if (changes.cookiePairEnabled?.newValue === false) cancelPair();
+    if (changes.cookieKeepRunning || changes.cookieBackgroundEnabled || changes.cookieNotifyVerification ||
+        changes.cookieKeepAwake || changes.cookiePairEnabled) {
       void check(true);
     }
   });
   chrome.tabs.onUpdated.addListener((id,change,tab) => {
+    if (pair?.id === id && change.url && pair.url !== change.url) cancelPair();
     if (change.pinned === true || (change.url && !ownedURL(change.url))) {
       void release(id,"NAVIGATED",change.pinned ? "PINNED" : "URL").catch(()=>{});
+    }
+    if (change.url && appURL(change.url) && change.status !== "complete") {
+      clearTimeout(routeTimer);
+      routeTimer = setTimeout(()=>void check(true),700);
     }
     if (!appURL(tab.url) || (change.status !== "complete" && change.frozen !== false && change.discarded !== false)) return;
     void check(true);
     // The document can finish before the app is ready. Do one bounded follow-up.
     clearTimeout(hydrationTimer);
-    hydrationTimer = setTimeout(() => void check(), 7_000);
+    hydrationTimer = setTimeout(() => void check(true), 7_000);
   });
   chrome.tabs.onRemoved.addListener(id => {
+    if (pair?.id === id) cancelPair();
     void chrome.storage.local.remove("cookieAttempts:" + id);
     void release(id, "REMOVED", "CLOSED").catch(()=>{});
   });
   chrome.tabs.onActivated.addListener(({tabId}) => void release(tabId, "ACTIVATED", "ACTIVE").catch(()=>{}));
   chrome.tabs.onReplaced?.addListener((added,removed) => {
+    if (pair?.id === removed) cancelPair();
     void chrome.storage.local.remove("cookieAttempts:" + removed);
     void release(removed, "REPLACED", "REPLACED",added).catch(()=>{});
   });

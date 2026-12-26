@@ -16,6 +16,7 @@ Cài riêng trên từng trình duyệt và từng hồ sơ muốn dùng. Chrome
 
 Nhấp chuột phải vào biểu tượng tiện ích, mở **Tùy chọn tiện ích**.
 
+- **Nhận tiếp bánh thứ hai đang hiện** mặc định bật. Sau khi ứng dụng xác nhận bánh đầu đang hiện, tiện ích kiểm tra lại sau khoảng 5 giây. Chỉ nhận thêm một bánh khác còn hiện trên cùng trang, khi vị trí đầu đã biến mất và chỉ số vẫn khớp. Tắt tùy chọn nếu muốn giữ khoảng cách ít nhất một phút giữa mọi lần thử.
 - **Dùng một tab nền** được bật sẵn. Mỗi hồ sơ chỉ có một chỗ cho tab nền. Tiện ích có thể mở tab này khi hết vị trí có thể nhận. Lịch làm mới cách nhau ít nhất 30 phút.
 - **Hạn chế tab nền ngủ khi đang nhận** được bật sẵn. Khi còn lượt nhận trên tab riêng, tiện ích đề nghị trình duyệt giữ nội dung tab đó trong bộ nhớ. Khi quét hết, tắt công tắc hoặc chuyển sang dùng tab này, tiện ích trả lại cài đặt trước đó. Các tab khác vẫn theo chế độ tiết kiệm bộ nhớ của trình duyệt.
 - **Tiếp tục khi đã đóng các tab Logiscool** mặc định tắt. Bật nếu muốn kiểm tra mà không cần tự giữ một tab MyLogiscool. Cần có cửa sổ trình duyệt thông thường đang mở. Khi mới bật mà chưa có tab ứng dụng hoặc lịch hoạt động trước đó, tiện ích có thể mở một tab nền ngay. Nếu vừa đóng tab riêng, tiện ích đợi ít nhất 30 phút trước khi tạo lại.
@@ -36,6 +37,8 @@ Tiện ích giữ nguyên các tab còn lại từ lần chạy trước. Bạn 
 
 Phần trên cùng của trang tùy chọn cho biết kết quả **lượt quét** hiện tại. Dòng **Lần thử nhận gần nhất** được ghi riêng. **Lượt nhận hôm nay** đếm số lần ứng dụng đã xác nhận và số lần chưa rõ kết quả trong hồ sơ hiện tại, theo ngày trên máy. Bộ đếm bắt đầu từ khi nạp phiên bản 0.5.0, không cộng ngược lịch sử hoặc quy đổi thành số dư ví.
 
+**Vị trí còn lại khi quét** cho biết có bao nhiêu vị trí chưa thử trên các trang vừa đọc và bao nhiêu trong số đó nằm trong vùng nhìn thấy của từng trang. Một vị trí xuất hiện nhiều lần trên cùng trang chỉ tính một lần. Các tab khác nhau có thể có cùng vị trí. Con số này có thể thay đổi khi trang cập nhật và không bảo đảm số bánh sẽ được cộng.
+
 | Hiển thị | Ý nghĩa |
 | --- | --- |
 | Đã quét xong | Những trang sẵn sàng vừa được kiểm tra chưa có thêm vị trí phù hợp. |
@@ -46,7 +49,9 @@ Phần trên cùng của trang tùy chọn cho biết kết quả **lượt qué
 | Một số vị trí chưa đọc được | Tiện ích tiếp tục xét những vị trí khác và kiểm tra lại ở lượt sau. |
 | Cần mở lại MyLogiscool | Tab riêng đã chuyển hướng. Kiểm tra đăng nhập trên trang MyLogiscool trước khi tiếp tục. |
 
-Khi có nhiều tab, tiện ích luân phiên từ trang đã đọc gần nhất, kể cả khi dừng sớm sau một lần thử nhận. Mỗi lượt đọc tối đa bốn trang và dành một chỗ cho tab riêng nếu tab đó sẵn sàng. Mỗi trang có tối đa 5 giây để phản hồi. Tiện ích bỏ qua tab cá nhân đang tải, bị đóng băng hoặc đã bị trình duyệt giải phóng. Nếu tab riêng vẫn báo đang tải sau 90 giây, tiện ích có thể kiểm tra xem ứng dụng đã sẵn sàng chưa. Tiện ích luôn chờ khi có chuyển hướng chưa hoàn tất hoặc yêu cầu xác minh.
+Khi có nhiều tab, tiện ích luân phiên từ trang đã đọc gần nhất, kể cả khi dừng sớm sau một lần thử nhận. Mỗi lượt đọc tối đa bốn trang và dành một chỗ cho tab riêng nếu tab đó sẵn sàng. Mỗi trang có tối đa 5 giây để phản hồi. Nếu hết thời gian đọc mà chưa có trang nào sẵn sàng, tiện ích có thể đọc lại sau 3 giây, tối đa một lần mỗi phút. Việc đọc lại này không gửi lại một lượt nhận đã thử.
+
+Tiện ích bỏ qua tab cá nhân đang tải, bị đóng băng hoặc đã bị trình duyệt giải phóng. Nếu tab riêng vẫn báo đang tải sau 90 giây, tiện ích có thể kiểm tra xem ứng dụng đã sẵn sàng chưa. Tiện ích luôn chờ khi có chuyển hướng chưa hoàn tất hoặc yêu cầu xác minh.
 
 Mỗi trang sẵn sàng được xét theo 26 vị trí đã biết, kể cả các mục khác hoặc ngoài màn hình. Số vị trí được xét không cho biết có bao nhiêu phần thưởng. Ứng dụng chọn vị trí khi khởi động và quyết định điều kiện thu thập. Khoảng 30 phút là lịch của tiện ích. Logiscool không nhất thiết cấp thưởng mới sau mỗi khoảng đó.
 
@@ -70,9 +75,13 @@ Không tự chuyển tab, đưa cửa sổ ra trước, cuộn trang, di chuyể
 
 ## Xác nhận thưởng và chống gửi trùng
 
-Tiện ích kiểm tra khoảng mỗi phút và kiểm tra thêm khi trang tải xong. Sau mỗi lần thử, lịch được căn lại theo mốc chờ tiếp theo. Tiện ích khôi phục lịch bị mất khi tiến trình nền khởi động. Máy ngủ, tab bị tạm dừng hoặc trình duyệt đã đóng có thể làm lịch trễ.
+Tiện ích kiểm tra khoảng mỗi phút, khi trang tải xong và khi chuyển mục trong ứng dụng. Sau mỗi lần thử, lịch được căn lại theo mốc chờ tiếp theo. Tiện ích khôi phục lịch bị mất khi tiến trình nền khởi động. Máy ngủ, tab bị tạm dừng hoặc trình duyệt đã đóng có thể làm lịch trễ.
 
-Trong một hồ sơ, chỉ thử tối đa một lần mỗi phút trên tất cả các tab. Lượt thử được lưu trước khi gọi chức năng thu thập sẵn có của ứng dụng. Chỉ xác nhận khi chỉ số thu thập tăng. Số dư tăng riêng lẻ chưa đủ để xác nhận vì có thể bao gồm phần hồi tự nhiên. Nếu một vị trí vừa biến mất trước khi gọi chức năng thu thập, tiện ích bỏ qua vị trí đó và có thể xét các vị trí khác ở lượt sau.
+Tiện ích ưu tiên nút nhận bánh trong vùng nhìn thấy, kể cả nút chỉ hiện một phần ở mép khung. Sau đó đến các nút đã tải ngoài vùng nhìn thấy và những vị trí khác được ứng dụng báo còn bánh. Tiện ích kiểm tra 26 vị trí bánh thường đã biết và có thể nhận diện thêm nút bánh thường do ứng dụng hiển thị. Hai vị trí khác nhau vẫn được xét riêng dù ở sát nhau. Hình trang trí, số dư và phần thưởng loại khác không được tính.
+
+Mọi tab trong một hồ sơ dùng chung khoảng chờ ít nhất một phút, trừ lượt thứ hai đang hiện nếu bật tùy chọn trên. Sau lượt thứ hai, tiện ích chờ ít nhất một phút trước lần thử mới. Nếu đổi trang, tắt tùy chọn hoặc tiến trình nền khởi động lại, lượt nhận nhanh không được chuyển sang trang khác.
+
+Lượt thử được lưu trước khi gọi chức năng thu thập sẵn có của ứng dụng. Chỉ xác nhận khi chỉ số thu thập tăng. Số dư tăng riêng lẻ chưa đủ để xác nhận vì có thể bao gồm phần hồi tự nhiên. Nếu một vị trí biến mất trước khi gọi chức năng thu thập, tiện ích ưu tiên vị trí khác và có thể xét lại vị trí chưa gửi sau hai phút.
 
 Nếu trang phản hồi quá chậm, tiện ích có thể đối chiếu lại lần thử gần nhất trong 5 phút. Tiện ích chỉ tiếp tục với các vị trí khác nếu vẫn ở cùng tài liệu, chỉ số thu thập tăng đúng một, vị trí đã thử biến mất, đọc được đầy đủ các vị trí và chưa có lần thử mới hơn. Vị trí cũ không được gửi lại. Nếu chưa đủ căn cứ, trang đó vẫn dừng gửi kể cả sau khi nạp lại tiện ích. Các tab sẵn sàng khác vẫn được kiểm tra.
 

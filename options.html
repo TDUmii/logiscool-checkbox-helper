@@ -86,6 +86,7 @@ a{color:var(--green);white-space:nowrap;text-underline-offset:3px}
       <div><dt>Lượt quét gần nhất</dt><dd id="lastScan">—</dd></div>
       <div><dt>Lần thử nhận gần nhất</dt><dd id="lastClaim">—</dd></div>
       <div><dt>Lượt nhận hôm nay</dt><dd id="today">—</dd></div>
+      <div><dt>Vị trí còn lại khi quét</dt><dd id="remaining">—</dd></div>
       <div><dt>Tab nền</dt><dd id="next">—</dd></div>
     </dl>
     <p id="verification" hidden></p>
@@ -93,7 +94,8 @@ a{color:var(--green);white-space:nowrap;text-underline-offset:3px}
     <button type="button" id="reuse" hidden>Dùng lại tab Dự án làm tab nền</button>
   </section>
   <section aria-labelledby="settings">
-    <h2 id="settings">Chạy trong nền</h2>
+    <h2 id="settings">Nhận bánh và chạy trong nền</h2>
+    <label class="row"><span><strong>Nhận tiếp bánh thứ hai đang hiện</strong><small>Sau khi ứng dụng xác nhận bánh đầu, kiểm tra lại sau 5 giây. Chỉ nhận thêm một bánh khác đang hiện trên cùng trang nếu vị trí đầu đã biến mất.</small></span><input type="checkbox" role="switch" id="pair"></label>
     <label class="row"><span><strong>Dùng một tab nền</strong><small>Tiện ích tạm dừng làm mới khi bạn xem tab này. Khi bạn rời tab, tiện ích có thể làm mới lại sau ít nhất 30 phút nếu vẫn ở trang Dự án mặc định và chưa ghim.</small></span><input type="checkbox" role="switch" id="background"></label>
     <label class="row"><span><strong>Hạn chế tab nền ngủ khi đang nhận</strong><small>Chỉ áp dụng cho tab riêng khi còn lượt nhận. Khi quét hết, tiện ích trả lại cài đặt tiết kiệm bộ nhớ.</small></span><input type="checkbox" role="switch" id="awake"></label>
     <label class="row"><span><strong>Tiếp tục khi đã đóng các tab Logiscool</strong><small>Cho phép mở một tab Logiscool ở nền khi trình duyệt đang chạy. Bạn vẫn làm việc ở tab hiện tại.</small></span><input type="checkbox" role="switch" id="standalone"></label>

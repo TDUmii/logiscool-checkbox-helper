@@ -1,10 +1,34 @@
-async function logiscoolRewardOperation(mode = "read", name = null) {
+async function logiscoolRewardOperation(mode = "read", name = null, followUp = null) {
   if (location.origin !== "https://my.logiscool.com" || !location.pathname.startsWith("/app/")) return {status:"NOT_APP"};
   if (/^just a moment(?:[.…\s]|$)/i.test(document.title.trim()) ||
       document.querySelector?.("#challenge-running, #challenge-stage, #challenge-form[action*='__cf_chl']")) {
     return {status:mode === "read" ? "VERIFY" : "NOT_AVAILABLE"};
   }
   const names = ["aside-avatar","feed","digital-mission-banner","new-project","quiz-result-list","my-projects-list","notification-list","certificate-list","profile-trophy","popular-shared-projects","new-project-dialog","my-projects-filters","discover-projects-list","home-quiz-list","coding-challenge","highlighted-high-score-game","high-score-game-list","mini-challenge-list","avatar-list","dm2021-achi-list","theme-list","secret-code-unlocker","prev-event-list","bio-input","community-page-title","halloween-footer"];
+  // A screen may show several reward buttons at once. Identify their logical
+  // locations through the app's own component, never by coordinates or text alone.
+  function visiblePoint(fiber) {
+    const button=fiber.stateNode;
+    if(!button?.isConnected || button.disabled || button.type!=="button")return null;
+    let ancestor=fiber.return;
+    for(let depth=0;ancestor && depth<16;depth++,ancestor=ancestor.return) {
+      const props=ancestor.memoizedProps;
+      if(props?.spawnPoint?.type!=="cookie" || typeof props.name!=="string")continue;
+      const component=ancestor.type?.displayName || ancestor.type?.name;
+      if(component!=="CookieHuntInner" || props.disabled ||
+          !/^[a-z][a-z0-9-]{0,63}$/.test(props.name) ||
+          button.closest("[hidden],[aria-hidden=true],[inert]") ||
+          !button.querySelector("span + img[alt='']"))return null;
+      const box=button.getBoundingClientRect();
+      const style=getComputedStyle(button);
+      if(!box.width || !box.height || style.display==="none" || style.visibility!=="visible" ||
+         Number(style.opacity)===0 || style.pointerEvents==="none")return null;
+      const inView=box.right>0 && box.bottom>0 && box.left<innerWidth && box.top<innerHeight;
+      return {name:props.name,inView,top:box.top,left:box.left};
+    }
+    return null;
+  }
+
   function findApp() {
     let root;
     function* roots() {
@@ -23,7 +47,7 @@ async function logiscoolRewardOperation(mode = "read", name = null) {
     if (!root) return null;
     for(let count=0;root.return && count<300;count++) root=root.return;
     root=root.stateNode?.current || root.current || root;
-    const stack=[root],seen=new Set(),hunts=new Set(),stores=new Set();
+    const stack=[root],seen=new Set(),hunts=new Set(),stores=new Set(),buttons=[];
     let permitted=false;
     while(stack.length && seen.size<30000) {
       const fiber=stack.pop();
@@ -31,6 +55,12 @@ async function logiscoolRewardOperation(mode = "read", name = null) {
       seen.add(fiber);
       if(fiber.child)stack.push(fiber.child);
       if(fiber.sibling)stack.push(fiber.sibling);
+      if(fiber.type==="button" && buttons.length<64) {
+        try {
+          const point=visiblePoint(fiber);
+          if(point)buttons.push(point);
+        } catch { /* A transitioning component must not stop other locations. */ }
+      }
       if(fiber.tag!==10)continue;
       const value=fiber.memoizedProps?.value;
       if(!value || typeof value!=="object")continue;
@@ -46,7 +76,8 @@ async function logiscoolRewardOperation(mode = "read", name = null) {
       }
     }
     if(hunts.size!==1 || stores.size!==1)return null;
-    return {hunt:[...hunts][0],store:[...stores][0],permitted};
+    buttons.sort((a,b)=>Number(b.inView)-Number(a.inView) || a.top-b.top || a.left-b.left);
+    return {hunt:[...hunts][0],store:[...stores][0],permitted,buttons};
   }
   function numbers(app) {
     const client=app.store.getState()?.client;
@@ -57,16 +88,24 @@ async function logiscoolRewardOperation(mode = "read", name = null) {
   const app=findApp();
   if(!app)return {status:"UNSUPPORTED_APP"};
   const state=numbers(app);
+  // Keep checking the known locations in other sections without navigating.
+  // Multiple renderings of the same point still represent only one offer.
+  const locations=new Set([...app.buttons.map(b=>b.name),...names]);
+  // A newly recognized point can disappear from the DOM while still offered.
+  if(followUp && typeof followUp.previous==="string")locations.add(followUp.previous);
   const eligible=[];
   let locationsFailed=0;
-  for(const point of names) {
+  for(const point of locations) {
     try { if(app.hunt.isSpawnPointVisible(point)===true)eligible.push(point); }
     catch { locationsFailed++; }
   }
-  const snapshot={status:state.ready && app.permitted && state.statistic!==null && locationsFailed<names.length?"READY":"WAIT",
-    ...state,permitted:app.permitted,eligible,locationsChecked:names.length,locationsFailed};
+  const onScreen=eligible.filter(point=>app.buttons.some(b=>b.inView && b.name===point));
+  const snapshot={status:state.ready && app.permitted && state.statistic!==null && locationsFailed<locations.size?"READY":"WAIT",
+    ...state,permitted:app.permitted,eligible,onScreen,locationsChecked:locations.size,locationsFailed};
   if(mode==="read")return snapshot;
   if(mode!=="collect" || snapshot.status!=="READY" || !eligible.includes(name))return {status:"NOT_AVAILABLE"};
+  if(followUp && (locationsFailed || !onScreen.includes(name) || state.statistic!==followUp.statistic ||
+      followUp.previous===name || eligible.includes(followUp.previous)))return {status:"NOT_AVAILABLE"};
   const before={balance:state.balance,statistic:state.statistic};
   return new Promise(resolve=>{
     let timeout,unsubscribe=()=>{},finished=false;

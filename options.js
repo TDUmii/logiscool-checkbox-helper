@@ -1,5 +1,6 @@
 const byId = id => document.getElementById(id);
 const options = {
+  pair:"cookiePairEnabled",
   background:"cookieBackgroundEnabled",
   awake:"cookieKeepAwake",
   standalone:"cookieKeepRunning",
@@ -10,15 +11,15 @@ const statuses = {
   STARTING:["Đang bắt đầu", "Tiện ích đang kiểm tra các tab Logiscool."],
   NEEDS_APP:["Cần mở lại MyLogiscool", "Hãy kiểm tra đăng nhập trên tab Logiscool hiện có. Tiện ích đang tạm dừng mở tab."],
   NO_TAB:["Chưa có tab Logiscool", "Mở MyLogiscool hoặc bật chế độ tiếp tục khi đã đóng các tab."],
-  CONFIRMED:["Đã nhận cookie", "Ứng dụng đã ghi nhận lượt thu thập. Mỗi phút thử tối đa một lần."],
+  CONFIRMED:["Đã nhận cookie", "Ứng dụng đã ghi nhận lượt thu thập."],
   EMPTY:["Đã quét xong", "Các trang vừa kiểm tra không còn vị trí mới có thể nhận."],
   VERIFY:["Đang chờ xác minh", "Nếu vẫn thấy ô xác minh, hãy hoàn tất trên tab Logiscool. Tiện ích sẽ tự quét tiếp."],
   SLEEPING:["Trình duyệt đã cho tab ngủ", "Tiện ích sẽ kiểm tra lại khi trang hoạt động hoặc khi đến lượt làm mới tab nền."],
-  UNCERTAIN:["Chưa xác nhận được lượt nhận", "Tiện ích không gửi lại vị trí vừa thử. Nếu phản hồi chậm, tiện ích sẽ đối chiếu lại trong 5 phút và vẫn quét các tab khác."],
+  UNCERTAIN:["Chưa xác nhận được lượt nhận", "Tiện ích đã dừng gửi trên trang này để tránh nhận trùng. Các tab khác và trang mới tải vẫn được kiểm tra."],
   PARTIAL:["Một số vị trí chưa đọc được", "Các vị trí còn lại vẫn được kiểm tra. Tiện ích sẽ thử đọc lại ở lượt sau."],
   LOADING:["Đang chờ ứng dụng", "Trang chưa cung cấp dữ liệu thưởng. Hãy kiểm tra xem bạn đã đăng nhập Logiscool chưa."],
   UNAVAILABLE:["Chưa đọc được trang", "Tiện ích sẽ thử lại ở lượt quét sau. Kiểm tra quyền truy cập trang nếu trạng thái này kéo dài."],
-  COOLDOWN:["Đang chờ lượt tiếp theo", "Vẫn còn vị trí có thể nhận. Mỗi phút thử tối đa một lần."],
+  COOLDOWN:["Đang chờ lượt tiếp theo", "Vẫn còn vị trí cần kiểm tra lại."],
   CHANGED:["Vị trí vừa thay đổi", "Tiện ích sẽ kiểm tra các vị trí khác trong lượt tiếp theo."],
   OPENING:["Đang mở tab nền", "Tab đang dùng được giữ nguyên."],
   REFRESHING:["Đang làm mới tab nền", "Tiện ích sẽ quét lại khi trang tải xong."]
@@ -92,6 +93,7 @@ async function render() {
     byId("enabled").disabled = false;
   }
   byId("power").textContent = on ? "Đang bật" : "Đang tắt";
+  byId("pair").checked = saved.cookiePairEnabled !== false;
   byId("background").checked = background;
   byId("awake").disabled = !background;
   byId("awake").checked = saved.cookieKeepAwake !== false;
@@ -108,6 +110,12 @@ async function render() {
   byId("status").textContent = title;
   byId("hint").textContent = state === "NO_TAB" && standalone
     ? "Đang đợi lịch mở tab nền trong cửa sổ trình duyệt thông thường."
+    : on && saved.cookiePairEnabled !== false && scan.pairAt > Date.now()
+    ? "Sẽ kiểm tra xem còn bánh nào đang hiện trên cùng trang lúc " + format(scan.pairAt) + "."
+    : state === "CONFIRMED" && scan.paired
+    ? "Ứng dụng đã xác nhận cả hai vị trí trên cùng trang."
+    : state === "UNCERTAIN" && scan.proofUntil > Date.now()
+    ? "Tiếp tục đối chiếu đến " + format(scan.proofUntil) + ". Tiện ích không gửi lại vị trí vừa thử."
     : state === "COOLDOWN" && saved.cookieRetryAt > Date.now()
     ? "Có thể thử nhận tiếp từ " + format(saved.cookieRetryAt) + "." : hint;
   byId("lastScan").textContent = scan.at ? stamp(scan.at) + (scan.total ? " · " + scan.ready + "/" + scan.total + " tab sẵn sàng" : "") : "Chưa quét";
@@ -118,6 +126,8 @@ async function render() {
   const day = [now.getFullYear(),now.getMonth()+1,now.getDate()].join("-");
   const today = saved.cookieDaily?.day === day ? saved.cookieDaily : {confirmed:0,uncertain:0};
   byId("today").textContent = today.confirmed + " đã xác nhận · " + today.uncertain + " chưa rõ";
+  byId("remaining").textContent = on && scan.ready && Number.isInteger(scan.remaining)
+    ? scan.remaining + " chưa thử · " + scan.onScreen + " trong vùng nhìn thấy" : "—";
   const held = session.cookieHeldTab;
   const reuse = on && background && !managed && Number.isInteger(scan.reusable) && (!held || held.id === scan.reusable);
   byId("reuse").hidden = !reuse;
@@ -130,7 +140,7 @@ async function render() {
     (managed ? "Làm mới" : "Mở") + (next > Date.now() ? " sớm nhất lúc " + format(next) : " khi đủ điều kiện");
 
   const details = [];
-  if (on && scan.locations) details.push("Đã xét " + scan.locations + " vị trí trên mỗi trang sẵn sàng.");
+  if (on && scan.locations) details.push("Đã xét tối đa " + scan.locations + " vị trí trên mỗi trang sẵn sàng.");
   if (on && scan.partial) details.push(scan.partial + " tab có vị trí chưa đọc được.");
   if (on && scan.unsupported) details.push(scan.unsupported + " tab chưa nhận diện được chức năng nhận thưởng.");
   if (on && scan.late) details.push("Đã xác nhận một lượt phản hồi chậm.");
