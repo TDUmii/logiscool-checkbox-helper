@@ -111,13 +111,13 @@ async function render() {
   byId("hint").textContent = state === "NO_TAB" && standalone
     ? "Đang đợi lịch mở tab nền trong cửa sổ trình duyệt thông thường."
     : on && saved.cookiePairEnabled !== false && scan.pairAt > Date.now()
-    ? "Sẽ kiểm tra xem còn bánh nào đang hiện trên cùng trang lúc " + format(scan.pairAt) + "."
+    ? "Sẽ kiểm tra bánh tiếp theo trong tab này lúc " + format(scan.pairAt) + "."
     : state === "CONFIRMED" && scan.paired
-    ? "Ứng dụng đã xác nhận cả hai vị trí trên cùng trang."
+    ? "Ứng dụng đã xác nhận hai vị trí khác nhau trong cùng tab."
     : state === "UNCERTAIN" && scan.proofUntil > Date.now()
     ? "Tiếp tục đối chiếu đến " + format(scan.proofUntil) + ". Tiện ích không gửi lại vị trí vừa thử."
     : state === "COOLDOWN" && saved.cookieRetryAt > Date.now()
-    ? "Có thể thử nhận tiếp từ " + format(saved.cookieRetryAt) + "." : hint;
+    ? (scan.onScreen ? "Đã thấy bánh. " : "") + "Có thể thử nhận tiếp từ " + format(saved.cookieRetryAt) + "." : hint;
   byId("lastScan").textContent = scan.at ? stamp(scan.at) + (scan.total ? " · " + scan.ready + "/" + scan.total + " tab sẵn sàng" : "") : "Chưa quét";
   const last = saved.cookieLastResult === "CONFIRMED" ? "Đã xác nhận" :
     lastReason[saved.cookieLastReason] || "Chưa xác nhận";

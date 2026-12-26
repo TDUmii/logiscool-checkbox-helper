@@ -12,6 +12,75 @@
   globalThis.__logiscoolHelperRuntime = chrome.runtime;
 
   const documentKey = crypto.randomUUID();
+  // Loading a section can replace the entire app view without a browser load
+  // event. Notify the scheduler when a possible reward actually enters view.
+  // Only the scheduler can validate the app component and submit a claim.
+  if (rootDocument && location.pathname.startsWith("/app/") &&
+      typeof MutationObserver === "function" && typeof IntersectionObserver === "function") {
+    const image = "button[type='button'] > div > span + img[alt='']";
+    const watched = new Set();
+    let changes, visibility, signal, lastSignal = 0, revision = 0;
+    function stopWatching() {
+      changes?.disconnect();
+      visibility?.disconnect();
+      changes = visibility = undefined;
+      watched.clear();
+      clearTimeout(signal);
+      signal = undefined;
+    }
+    function notify() {
+      signal = undefined;
+      if (!visibility || !location.pathname.startsWith("/app/")) return;
+      lastSignal = Date.now();
+      try {
+        chrome.runtime.sendMessage({type:PREFIX+"offer-visible"}).catch(() => {
+          if (!chrome.runtime?.id) stopWatching();
+        });
+      } catch { stopWatching(); }
+    }
+    function watch(node) {
+      if (node.nodeType !== 1 || !node.isConnected || watched.size >= 64) return;
+      const add = img => {
+        const button = img.closest("button");
+        if (!button || watched.has(button) || watched.size >= 64) return;
+        watched.add(button);
+        visibility.observe(button);
+      };
+      if (node.localName === "img" && node.matches(image)) add(node);
+      if (node.childElementCount) for (const img of node.querySelectorAll(image)) add(img);
+    }
+    function configureWatch(on) {
+      stopWatching();
+      if (!on) return;
+      visibility = new IntersectionObserver((entries,observer) => {
+        if (observer !== visibility || signal !== undefined || !entries.some(entry => entry.isIntersecting &&
+            entry.target.isConnected && !entry.target.disabled)) return;
+        signal = setTimeout(notify,Math.max(180,lastSignal+1200-Date.now()));
+      });
+      changes = new MutationObserver((records,observer) => {
+        if (observer !== changes) return;
+        if (!chrome.runtime?.id) { stopWatching(); return; }
+        for (const button of watched) {
+          if (button.isConnected) continue;
+          visibility.unobserve(button);
+          watched.delete(button);
+        }
+        for (const record of records) {
+          for (const node of record.addedNodes) watch(node);
+        }
+      });
+      changes.observe(document,{subtree:true,childList:true});
+      if (document.documentElement) watch(document.documentElement);
+    }
+    chrome.storage.onChanged.addListener((delta,area)=>{
+      if (area !== "local" || !delta.enabled) return;
+      revision++;
+      configureWatch(delta.enabled.newValue === true);
+    });
+    chrome.storage.local.get("enabled").then(saved=>{
+      if (!revision) configureWatch(saved.enabled === true);
+    }).catch(stopWatching);
+  }
   let timer;
   let pending = false;
   let finished = false;

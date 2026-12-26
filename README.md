@@ -16,7 +16,7 @@ Cài riêng trên từng trình duyệt và từng hồ sơ muốn dùng. Chrome
 
 Nhấp chuột phải vào biểu tượng tiện ích, mở **Tùy chọn tiện ích**.
 
-- **Nhận tiếp bánh thứ hai đang hiện** mặc định bật. Sau khi ứng dụng xác nhận bánh đầu đang hiện, tiện ích kiểm tra lại sau khoảng 5 giây. Chỉ nhận thêm một bánh khác còn hiện trên cùng trang, khi vị trí đầu đã biến mất và chỉ số vẫn khớp. Tắt tùy chọn nếu muốn giữ khoảng cách ít nhất một phút giữa mọi lần thử.
+- **Nhận tiếp bánh thứ hai đang hiện** mặc định bật. Sau khi ứng dụng xác nhận bánh đầu, tiện ích đợi ít nhất 5 giây. Nếu chuyển mục trong cùng tab, ví dụ từ Dự án sang Hồ sơ, tiện ích kiểm tra lại khi nút nhận bánh hiện ra sau màn hình tải. Tiện ích chỉ nhận thêm một bánh khác khi vị trí đầu đã biến mất và chỉ số vẫn khớp. Tắt tùy chọn nếu muốn giữ khoảng cách ít nhất một phút giữa mọi lần thử.
 - **Dùng một tab nền** được bật sẵn. Mỗi hồ sơ chỉ có một chỗ cho tab nền. Tiện ích có thể mở tab này khi hết vị trí có thể nhận. Lịch làm mới cách nhau ít nhất 30 phút.
 - **Hạn chế tab nền ngủ khi đang nhận** được bật sẵn. Khi còn lượt nhận trên tab riêng, tiện ích đề nghị trình duyệt giữ nội dung tab đó trong bộ nhớ. Khi quét hết, tắt công tắc hoặc chuyển sang dùng tab này, tiện ích trả lại cài đặt trước đó. Các tab khác vẫn theo chế độ tiết kiệm bộ nhớ của trình duyệt.
 - **Tiếp tục khi đã đóng các tab Logiscool** mặc định tắt. Bật nếu muốn kiểm tra mà không cần tự giữ một tab MyLogiscool. Cần có cửa sổ trình duyệt thông thường đang mở. Khi mới bật mà chưa có tab ứng dụng hoặc lịch hoạt động trước đó, tiện ích có thể mở một tab nền ngay. Nếu vừa đóng tab riêng, tiện ích đợi ít nhất 30 phút trước khi tạo lại.
@@ -79,7 +79,9 @@ Tiện ích kiểm tra khoảng mỗi phút, khi trang tải xong và khi chuy�
 
 Tiện ích ưu tiên nút nhận bánh trong vùng nhìn thấy, kể cả nút chỉ hiện một phần ở mép khung. Sau đó đến các nút đã tải ngoài vùng nhìn thấy và những vị trí khác được ứng dụng báo còn bánh. Tiện ích kiểm tra 26 vị trí bánh thường đã biết và có thể nhận diện thêm nút bánh thường do ứng dụng hiển thị. Hai vị trí khác nhau vẫn được xét riêng dù ở sát nhau. Hình trang trí, số dư và phần thưởng loại khác không được tính.
 
-Mọi tab trong một hồ sơ dùng chung khoảng chờ ít nhất một phút, trừ lượt thứ hai đang hiện nếu bật tùy chọn trên. Sau lượt thứ hai, tiện ích chờ ít nhất một phút trước lần thử mới. Nếu đổi trang, tắt tùy chọn hoặc tiến trình nền khởi động lại, lượt nhận nhanh không được chuyển sang trang khác.
+Mọi tab trong một hồ sơ dùng chung khoảng chờ ít nhất một phút, trừ lượt thứ hai đang hiện nếu bật tùy chọn trên. Sau lượt thứ hai, tiện ích chờ ít nhất một phút trước lần thử mới. Lúc này, nếu còn bánh đang hiện, trang tùy chọn sẽ báo thời điểm có thể thử tiếp.
+
+Khi nút có hình dạng phù hợp xuất hiện trong vùng nhìn thấy, trang chỉ báo cho tiện ích biết cần kiểm tra lại. Tín hiệu này không chứa tên, địa chỉ trang hoặc nội dung hồ sơ. Tiện ích xác nhận lại vị trí và quyền nhận trong ứng dụng, kể cả khi MyLogiscool tải lại toàn bộ trang. Lượt nhận nhanh chỉ áp dụng trong cùng tab. Mốc đối chiếu nằm trong bộ nhớ phiên và hết hiệu lực sau tối đa một phút. Không chuyển lượt giữa các tab hoặc khi mở lại trình duyệt.
 
 Lượt thử được lưu trước khi gọi chức năng thu thập sẵn có của ứng dụng. Chỉ xác nhận khi chỉ số thu thập tăng. Số dư tăng riêng lẻ chưa đủ để xác nhận vì có thể bao gồm phần hồi tự nhiên. Nếu một vị trí biến mất trước khi gọi chức năng thu thập, tiện ích ưu tiên vị trí khác và có thể xét lại vị trí chưa gửi sau hai phút.
 

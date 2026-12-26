@@ -24,12 +24,17 @@
     "LOOKUP_ERROR","REPLACED","RESUMED","REUSED"].includes(prefs.cookieBackgroundEvent?.reason);
   let running = false;
   let rerun = false;
+  let rerunVisibleOnly = false;
   let hydrationTimer;
   let routeTimer;
   let readRetryTimer;
   let nextReadRetry = 0;
   let pairTimer;
   let pair;
+  let visibleHint;
+  let nextHintAt = 0;
+  let hintTimer;
+  let renderTimer;
   let slotChanges = Promise.resolve();
 
   // Activation, removal and navigation notifications can arrive between two storage awaits.
@@ -426,18 +431,61 @@
     return true;
   }
 
-  // A pair is limited to two different, rendered offers in one document. If the
-  // worker restarts, only the durable, ordinary one-minute cooldown survives.
+  // The fast follow-up is single-use. A new view is never trusted just because
+  // its URL changed. A freshly rendered button must be verified in that view.
   function cancelPair() {
     clearTimeout(pairTimer);
     pair = undefined;
   }
 
+  function armPair(receipt, url, target) {
+    cancelPair();
+    pair = {...receipt,url,target};
+    const delay = receipt.readyAt-Date.now();
+    if (delay > 0) pairTimer = setTimeout(()=>void check(true),delay+100);
+  }
+
+  function forgetReceipt() {
+    cancelPair();
+    visibleHint = undefined;
+    clearTimeout(hintTimer);
+    clearTimeout(renderTimer);
+    hintTimer = undefined;
+    return chrome.storage.session.remove("cookieVisibleReceipt");
+  }
+
+  // The content script only signals a possible button. It sends no page text,
+  // URL, position, or reward name. Coalesce bursts from rerendering the card.
+  function rewardAppeared(sender) {
+    clearTimeout(renderTimer);
+    visibleHint = {id:sender.tab.id,documentId:sender.documentId,url:sender.tab.url,until:Date.now()+15_000,reads:0};
+    if (hintTimer !== undefined) return;
+    const wake = () => {
+      hintTimer = undefined;
+      nextHintAt = Date.now()+1_000;
+      void check(true,true);
+    };
+    if (Date.now() >= nextHintAt) wake();
+    else hintTimer = setTimeout(wake,nextHintAt-Date.now());
+  }
+
+  // The button and the app's permission/statistic can become ready in either
+  // order. Limit extra reads to the render that sent the signal.
+  function waitForRender(hint) {
+    if (!hint || visibleHint !== hint || hint.reads >= 3) return;
+    const delay = [600,1_800,4_000][hint.reads++];
+    if (Date.now()+delay >= hint.until) return;
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(()=>{
+      if (visibleHint === hint && Date.now() < hint.until) void check(true,true);
+    },delay);
+  }
+
   function pairedOffer(tab, read, previous, name, prefs) {
     if (!pair || prefs.cookiePairEnabled === false || pair.id !== tab.id || pair.url !== tab.url ||
-        pair.documentId !== read.documentId || pair.deadline !== prefs.cookieRetryAt ||
+        pair.target !== read.documentId || pair.deadline !== prefs.cookieRetryAt ||
         Date.now() < pair.readyAt || Date.now() >= pair.deadline ||
-        !previous || previous.stopped || previous.documentId !== read.documentId ||
+        !previous || previous.stopped || previous.documentId !== pair.documentId ||
         previous.names?.at(-1) !== pair.previous || name === pair.previous) return false;
     const state = read.result;
     return !state.locationsFailed && state.statistic === pair.statistic &&
@@ -453,7 +501,7 @@
     }
     const deadline = Date.now() + MINUTE;
     const followUp = second ? {statistic:pair.statistic,previous:pair.previous} : null;
-    cancelPair();
+    await forgetReceipt();
     // Persist before dispatch. A worker restart must never replay an ambiguous result.
     await chrome.storage.session.remove("cookiePendingProof");
     await chrome.storage.local.set({[key]:attempt,cookieRetryAt:deadline});
@@ -504,19 +552,33 @@
       if (read.result.onScreen?.includes(name)) scan.onScreen = Math.max(0,scan.onScreen-1);
       if (confirmed && second) scan.paired = true;
     }
-    if (confirmed && !second && changes[key] && prefs.cookiePairEnabled !== false &&
-        read.result.onScreen?.includes(name) && !read.result.locationsFailed &&
+    if (confirmed && !second && changes[key] && prefs.cookiePairEnabled !== false && !read.result.locationsFailed &&
         Number.isSafeInteger(creditedStatistic) && creditedStatistic === read.result.statistic + 1) {
-      pair = {id:tab.id,url:tab.url,documentId:read.documentId,previous:name,statistic:creditedStatistic,
+      const receipt = {id:tab.id,documentId:read.documentId,previous:name,statistic:creditedStatistic,
         readyAt:Date.now()+PAIR_DELAY,deadline:retryAt};
-      scan.pairAt = pair.readyAt;
-      pairTimer = setTimeout(()=>void check(true),PAIR_DELAY+100);
+      // A tab can change sections while the first receipt is in flight.
+      // Save only the short-lived proof, never a profile URL or a balance.
+      const now = await settings();
+      if (now.enabled && now.cookiePairEnabled !== false) {
+        await chrome.storage.session.set({cookieVisibleReceipt:receipt});
+        if (read.result.onScreen?.includes(name)) {
+          armPair(receipt,tab.url,read.documentId);
+          scan.pairAt = receipt.readyAt;
+        }
+      }
     }
     await alignAlarm(retryAt).catch(()=>{});
   }
 
-  async function check(requestAgain = false) {
-    if (running) { rerun ||= requestAgain; return; }
+  async function check(requestAgain = false, visibleOnly = false) {
+    if (visibleOnly && !visibleHint) return;
+    if (running) {
+      if (requestAgain) {
+        rerunVisibleOnly = visibleOnly && (!rerun || rerunVisibleOnly);
+        rerun = true;
+      }
+      return;
+    }
     running = true;
     const scan = {total:0,read:0,ready:0,blocked:0,suspended:0,failed:0,loading:0,stopped:0,pending:0,
       remaining:0,onScreen:0};
@@ -524,7 +586,16 @@
     try {
       prefs = await settings();
       if (prefs.enabled !== true) return;
-      let {cookiePendingProof:proof} = await chrome.storage.session.get("cookiePendingProof");
+      let {cookiePendingProof:proof,cookieVisibleReceipt:receipt} =
+        await chrome.storage.session.get(["cookiePendingProof","cookieVisibleReceipt"]);
+      if (receipt && (receipt.deadline <= Date.now() || receipt.deadline !== prefs.cookieRetryAt ||
+          prefs.cookiePairEnabled === false)) {
+        await chrome.storage.session.remove("cookieVisibleReceipt");
+        receipt = null;
+      }
+      if (visibleHint && visibleHint.until <= Date.now()) visibleHint = undefined;
+      const hint = visibleHint;
+      if (visibleOnly && !hint) return;
       if (proof && Date.now() - proof.at > 5*MINUTE) {
         await chrome.storage.session.remove("cookiePendingProof");
         proof = null;
@@ -545,9 +616,11 @@
         return;
       }
       if (pair && (pair.deadline <= Date.now() || prefs.cookiePairEnabled === false)) cancelPair();
-      const {candidates,active,nextAfter} = await pickTabs(tabs, owner, prefs, scan, proof || pair);
+      const {candidates,active,nextAfter} = await pickTabs(tabs, owner, prefs, scan, visibleOnly ? hint : proof || hint || pair);
+      if (hint && scan.loading && !candidates.some(t=>t.id === hint.id)) waitForRender(hint);
       let choice;
       for (const tab of candidates) {
+        if (visibleOnly && (tab.id !== hint.id || hint.url !== tab.url)) continue;
         if (choice && !tab.active) continue;
         if (!await enabled()) return;
         cursor = nextAfter(tab) ?? cursor;
@@ -571,6 +644,7 @@
         if (result?.status !== "READY" || !read.documentId || !Array.isArray(result.eligible)) {
           if (["WAIT","UNSUPPORTED_APP"].includes(result?.status)) {
             scan.loading++;
+            if (hint?.id === tab.id && hint.documentId === read.documentId) waitForRender(hint);
             if (result.status === "UNSUPPORTED_APP") scan.unsupported = (scan.unsupported || 0) + 1;
           }
           else scan.failed++;
@@ -589,6 +663,9 @@
         const offers = [...new Set(result.eligible.filter(point=>typeof point === "string" && !attempted.includes(point)))];
         const onScreen = Array.isArray(result.onScreen)
           ? [...new Set(result.onScreen.filter(point=>offers.includes(point)))] : [];
+        const currentView = hint?.id === tab.id && hint.url === tab.url && hint.documentId === read.documentId &&
+          hint.until > Date.now();
+        if (currentView && !onScreen.length && receipt?.id === tab.id) waitForRender(hint);
         scan.remaining += offers.length;
         scan.onScreen += onScreen.length;
         if (sameDocument && previous.stopped && !await confirmLate(tab, read, previous, scan)) {
@@ -596,7 +673,11 @@
           scan.stopped++; continue;
         }
         const available = point => !sameDocument || previous.skipped !== point || !(previous.skipUntil > Date.now());
-        const name = onScreen.find(available) || offers.find(available);
+        if (visibleOnly && (!currentView || !onScreen.length)) {
+          if (offers.length) scan.pending++;
+          continue;
+        }
+        const name = onScreen.find(available) || (!visibleOnly && offers.find(available));
         if (!name && offers.length) scan.pending++;
         if (!name) continue;
         let fresh;
@@ -608,6 +689,17 @@
         if (tab.id === owner && (current.cookieBackgroundEnabled === false || await ownerId() !== owner ||
             fresh.active || fresh.pinned || (!personal && !standalone(current)))) continue;
         if (tab.id === owner && current.cookieKeepAwake !== false) guard = fresh;
+        if (currentView && hint.until > Date.now() &&
+            onScreen.includes(name) && !result.locationsFailed && receipt?.id === tab.id &&
+            current.cookiePairEnabled !== false && receipt.deadline === current.cookieRetryAt &&
+            receipt.deadline > Date.now() && previous?.documentId === receipt.documentId && !previous.stopped &&
+            previous.names?.at(-1) === receipt.previous && result.statistic === receipt.statistic &&
+            !result.eligible.includes(receipt.previous) && name !== receipt.previous) {
+          armPair(receipt,tab.url,read.documentId);
+          if (visibleHint === hint) visibleHint = undefined;
+        }
+        if (currentView && receipt?.id === tab.id && onScreen.length && receipt.statistic !== result.statistic &&
+            result.statistic < receipt.statistic) waitForRender(hint);
         const second = pairedOffer(tab,read,previous,name,current);
         if (current.cookieRetryAt > Date.now() && !second) {
           scan.pending++;
@@ -653,21 +745,23 @@
         clearTimeout(readRetryTimer);
         readRetryTimer = setTimeout(()=>void check(true),3_000);
       }
-      if (!scan.pending && !(pair?.readyAt > Date.now())) await background(await siteTabs(),owner,scan);
+      if (!visibleOnly && !scan.pending && !(pair?.readyAt > Date.now())) await background(await siteTabs(),owner,scan);
     } catch {
       scan.state = "UNAVAILABLE";
     } finally {
       try {
         if (prefs?.enabled && await enabled()) {
-          if (Number.isInteger(cursor)) await chrome.storage.session.set({cookieCursor:cursor});
-          await changeSlot(()=>protect(guard));
-          await saveScan(scan,prefs);
+          if (!visibleOnly && Number.isInteger(cursor)) await chrome.storage.session.set({cookieCursor:cursor});
+          if (!visibleOnly || guard) await changeSlot(()=>protect(guard));
+          if (!visibleOnly || scan.onScreen || scan.state || scan.stopped) await saveScan(scan,prefs);
         }
       } catch { /* UI diagnostics must not hold the scheduler lock. */ }
       running = false;
       if (rerun) {
+        const onlyVisible = rerunVisibleOnly;
         rerun = false;
-        void check();
+        rerunVisibleOnly = false;
+        void check(false,onlyVisible);
       }
     }
   }
@@ -677,7 +771,7 @@
       clearTimeout(hydrationTimer);
       clearTimeout(routeTimer);
       clearTimeout(readRetryTimer);
-      cancelPair();
+      await forgetReceipt();
       await chrome.alarms.clear(ALARM);
       await changeSlot(()=>protect(null));
       await chrome.storage.session.remove("cookieVerifySince");
@@ -689,6 +783,15 @@
     await check();
   }
   chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+    // On a client-side route change the content script can keep the URL it
+    // started at. Bind the signal to the current tab URL and document instead.
+    if (message?.type === "logiscool-helper:offer-visible" && sender.id === chrome.runtime.id &&
+        sender.frameId === 0 && sender.documentId && Number.isInteger(sender.tab?.id) &&
+        !sender.tab.incognito && appURL(sender.url) && appURL(sender.tab.url)) {
+      rewardAppeared(sender);
+      respond(true);
+      return;
+    }
     if (message?.type === "logiscool-helper:reuse-tab" && sender.id === chrome.runtime.id &&
         sender.url === chrome.runtime.getURL("options.html") && sender.frameId === 0) {
       reuseTab().then(respond, () => respond(false));
@@ -725,7 +828,7 @@
   chrome.storage.onChanged.addListener((changes,area) => {
     if (area !== "local") return;
     if (changes.enabled) { void configure(); return; }
-    if (changes.cookiePairEnabled?.newValue === false) cancelPair();
+    if (changes.cookiePairEnabled?.newValue === false) void forgetReceipt();
     if (changes.cookieKeepRunning || changes.cookieBackgroundEnabled || changes.cookieNotifyVerification ||
         changes.cookieKeepAwake || changes.cookiePairEnabled) {
       void check(true);
@@ -733,6 +836,8 @@
   });
   chrome.tabs.onUpdated.addListener((id,change,tab) => {
     if (pair?.id === id && change.url && pair.url !== change.url) cancelPair();
+    if (visibleHint?.id === id && change.url && visibleHint.url !== change.url) visibleHint = undefined;
+    if (change.url && !appURL(change.url)) void clearTabReceipt(id);
     if (change.pinned === true || (change.url && !ownedURL(change.url))) {
       void release(id,"NAVIGATED",change.pinned ? "PINNED" : "URL").catch(()=>{});
     }
@@ -746,14 +851,20 @@
     clearTimeout(hydrationTimer);
     hydrationTimer = setTimeout(() => void check(true), 7_000);
   });
-  chrome.tabs.onRemoved.addListener(id => {
+  async function clearTabReceipt(id) {
     if (pair?.id === id) cancelPair();
+    if (visibleHint?.id === id) visibleHint = undefined;
+    const {cookieVisibleReceipt:receipt} = await chrome.storage.session.get("cookieVisibleReceipt");
+    if (receipt?.id === id) await chrome.storage.session.remove("cookieVisibleReceipt");
+  }
+  chrome.tabs.onRemoved.addListener(id => {
+    void clearTabReceipt(id);
     void chrome.storage.local.remove("cookieAttempts:" + id);
     void release(id, "REMOVED", "CLOSED").catch(()=>{});
   });
   chrome.tabs.onActivated.addListener(({tabId}) => void release(tabId, "ACTIVATED", "ACTIVE").catch(()=>{}));
   chrome.tabs.onReplaced?.addListener((added,removed) => {
-    if (pair?.id === removed) cancelPair();
+    void clearTabReceipt(removed);
     void chrome.storage.local.remove("cookieAttempts:" + removed);
     void release(removed, "REPLACED", "REPLACED",added).catch(()=>{});
   });
