@@ -81,7 +81,7 @@ Tiện ích ưu tiên nút nhận bánh trong vùng nhìn thấy, kể cả nút
 
 Mọi tab trong một hồ sơ dùng chung khoảng chờ ít nhất một phút, trừ lượt thứ hai đang hiện nếu bật tùy chọn trên. Sau lượt thứ hai, tiện ích chờ ít nhất một phút trước lần thử mới. Lúc này, nếu còn bánh đang hiện, trang tùy chọn sẽ báo thời điểm có thể thử tiếp.
 
-Khi nút có hình dạng phù hợp xuất hiện trong vùng nhìn thấy, trang chỉ báo cho tiện ích biết cần kiểm tra lại. Tín hiệu này không chứa tên, địa chỉ trang hoặc nội dung hồ sơ. Tiện ích xác nhận lại vị trí và quyền nhận trong ứng dụng, kể cả khi MyLogiscool tải lại toàn bộ trang. Lượt nhận nhanh chỉ áp dụng trong cùng tab. Mốc đối chiếu nằm trong bộ nhớ phiên và hết hiệu lực sau tối đa một phút. Không chuyển lượt giữa các tab hoặc khi mở lại trình duyệt.
+Khi nút có hình dạng phù hợp xuất hiện, trang chỉ báo cho tiện ích biết cần kiểm tra lại. Trong tab bị ẩn, tiện ích có thể kiểm tra từ lúc nút được thêm vào trang, kể cả khi trình duyệt chưa cập nhật vùng nhìn thấy. Tín hiệu này không chứa tên, địa chỉ trang hoặc nội dung hồ sơ. Tiện ích xác nhận lại vị trí, vùng hiển thị và quyền nhận trong ứng dụng, kể cả khi MyLogiscool tải lại toàn bộ trang. Lượt nhận nhanh chỉ áp dụng trong cùng tab. Mốc đối chiếu nằm trong bộ nhớ phiên và hết hiệu lực sau tối đa một phút. Không chuyển lượt giữa các tab hoặc khi mở lại trình duyệt.
 
 Lượt thử được lưu trước khi gọi chức năng thu thập sẵn có của ứng dụng. Chỉ xác nhận khi chỉ số thu thập tăng. Số dư tăng riêng lẻ chưa đủ để xác nhận vì có thể bao gồm phần hồi tự nhiên. Nếu một vị trí biến mất trước khi gọi chức năng thu thập, tiện ích ưu tiên vị trí khác và có thể xét lại vị trí chưa gửi sau hai phút.
 

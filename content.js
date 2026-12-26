@@ -38,6 +38,14 @@
         });
       } catch { stopWatching(); }
     }
+    function scheduleSignal() {
+      if (signal !== undefined || !visibility) return;
+      const delay = lastSignal+1200-Date.now();
+      // Hidden renderers can defer both intersection events and timers.
+      // Wake once from the DOM mutation, then let the worker check geometry.
+      if (document.hidden && delay <= 0) notify();
+      else signal = setTimeout(notify,Math.max(180,delay));
+    }
     function watch(node) {
       if (node.nodeType !== 1 || !node.isConnected || watched.size >= 64) return;
       const add = img => {
@@ -45,6 +53,7 @@
         if (!button || watched.has(button) || watched.size >= 64) return;
         watched.add(button);
         visibility.observe(button);
+        if (document.hidden && !button.disabled) scheduleSignal();
       };
       if (node.localName === "img" && node.matches(image)) add(node);
       if (node.childElementCount) for (const img of node.querySelectorAll(image)) add(img);
@@ -55,7 +64,7 @@
       visibility = new IntersectionObserver((entries,observer) => {
         if (observer !== visibility || signal !== undefined || !entries.some(entry => entry.isIntersecting &&
             entry.target.isConnected && !entry.target.disabled)) return;
-        signal = setTimeout(notify,Math.max(180,lastSignal+1200-Date.now()));
+        scheduleSignal();
       });
       changes = new MutationObserver((records,observer) => {
         if (observer !== changes) return;
