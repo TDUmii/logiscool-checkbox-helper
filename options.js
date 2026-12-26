@@ -1,19 +1,21 @@
 const byId = id => document.getElementById(id);
 const options = {
   background:"cookieBackgroundEnabled",
+  awake:"cookieKeepAwake",
   standalone:"cookieKeepRunning",
   notify:"cookieNotifyVerification"
 };
 const statuses = {
   OFF:["Đang tắt", "Bật tiện ích để hỗ trợ xác minh và tự nhận cookie."],
   STARTING:["Đang bắt đầu", "Tiện ích đang kiểm tra các tab Logiscool."],
-  NEEDS_APP:["Cần mở lại MyLogiscool", "Tab nền đã chuyển sang địa chỉ khác. Hãy kiểm tra đăng nhập để tiện ích tiếp tục."],
+  NEEDS_APP:["Cần mở lại MyLogiscool", "Hãy kiểm tra đăng nhập trên tab Logiscool hiện có. Tiện ích đang tạm dừng mở tab."],
   NO_TAB:["Chưa có tab Logiscool", "Mở MyLogiscool hoặc bật chế độ tiếp tục khi đã đóng các tab."],
   CONFIRMED:["Đã nhận cookie", "Ứng dụng đã ghi nhận lượt thu thập. Mỗi phút thử tối đa một lần."],
   EMPTY:["Đã quét xong", "Các trang vừa kiểm tra không còn vị trí mới có thể nhận."],
   VERIFY:["Đang chờ xác minh", "Nếu vẫn thấy ô xác minh, hãy hoàn tất trên tab Logiscool. Tiện ích sẽ tự quét tiếp."],
   SLEEPING:["Trình duyệt đã cho tab ngủ", "Tiện ích sẽ kiểm tra lại khi trang hoạt động hoặc khi đến lượt làm mới tab nền."],
-  UNCERTAIN:["Chưa xác nhận được lượt nhận", "Đã dừng gửi trên trang chưa rõ kết quả để tránh nhận trùng. Các tab khác vẫn được quét."],
+  UNCERTAIN:["Chưa xác nhận được lượt nhận", "Tiện ích không gửi lại vị trí vừa thử. Nếu phản hồi chậm, tiện ích sẽ đối chiếu lại trong 5 phút và vẫn quét các tab khác."],
+  PARTIAL:["Một số vị trí chưa đọc được", "Các vị trí còn lại vẫn được kiểm tra. Tiện ích sẽ thử đọc lại ở lượt sau."],
   LOADING:["Đang chờ ứng dụng", "Trang chưa cung cấp dữ liệu thưởng. Hãy kiểm tra xem bạn đã đăng nhập Logiscool chưa."],
   UNAVAILABLE:["Chưa đọc được trang", "Tiện ích sẽ thử lại ở lượt quét sau. Kiểm tra quyền truy cập trang nếu trạng thái này kéo dài."],
   COOLDOWN:["Đang chờ lượt tiếp theo", "Vẫn còn vị trí có thể nhận. Mỗi phút thử tối đa một lần."],
@@ -30,8 +32,10 @@ const lastReason = {
   UNKNOWN_RESULT:"Chưa rõ kết quả"
 };
 const backgroundEvents = {
-  ACTIVE:"Bạn đã mở tab riêng nên tiện ích ngừng làm mới tab đó.",
-  URL:"Tab riêng đã đổi địa chỉ nên tiện ích ngừng làm mới tab đó.",
+  ACTIVE:"Tiện ích giữ chỗ cho tab bạn đang xem và không mở thêm tab.",
+  URL:"Tab riêng đã đổi địa chỉ. Tiện ích không làm mới hay mở tab thay thế khi tab này còn mở.",
+  PINNED:"Tab riêng đã được ghim. Tiện ích không tự làm mới hoặc mở thêm tab.",
+  REPLACED:"Trình duyệt đã thay tab riêng. Tiện ích giữ nguyên tab mới và không mở thêm.",
   CLOSED:"Tab riêng đã đóng.",
   MISSING:"Trình duyệt không còn tab riêng.",
   LOOKUP_ERROR:"Chưa đọc được trạng thái tab riêng. Tiện ích sẽ kiểm tra lại."
@@ -74,8 +78,8 @@ async function render() {
   const request = ++rendering;
   const [saved,session] = await Promise.all([
     chrome.storage.local.get(["enabled", ...Object.values(options), "cookieLastReason", "cookieLastResult",
-      "cookieLastCheckedAt","cookieNextBackgroundAt","cookieBackgroundEvent","cookieRetryAt"]),
-    chrome.storage.session.get(["cookieScan","cookieBackgroundTab"])
+      "cookieLastCheckedAt","cookieNextBackgroundAt","cookieBackgroundEvent","cookieRetryAt","cookieDaily"]),
+    chrome.storage.session.get(["cookieScan","cookieBackgroundTab","cookieHeldTab","cookieProtectedTab"])
   ]);
   if (request !== rendering) return;
   const on = saved.enabled === true;
@@ -89,6 +93,8 @@ async function render() {
   }
   byId("power").textContent = on ? "Đang bật" : "Đang tắt";
   byId("background").checked = background;
+  byId("awake").disabled = !background;
+  byId("awake").checked = saved.cookieKeepAwake !== false;
   byId("standalone").disabled = !background;
   byId("standalone").checked = saved.cookieKeepRunning === true;
   byId("notify").checked = saved.cookieNotifyVerification !== false;
@@ -97,7 +103,7 @@ async function render() {
 
   const state = on ? scan.state || "STARTING" : "OFF";
   const [title,hint] = statuses[state] || statuses.UNAVAILABLE;
-  byId("overview").dataset.tone = ["UNAVAILABLE","VERIFY","UNCERTAIN","SLEEPING","NEEDS_APP"].includes(state)
+  byId("overview").dataset.tone = ["UNAVAILABLE","VERIFY","UNCERTAIN","SLEEPING","NEEDS_APP","PARTIAL"].includes(state)
     ? "attention" : ["OFF","NO_TAB","STARTING"].includes(state) ? "muted" : "normal";
   byId("status").textContent = title;
   byId("hint").textContent = state === "NO_TAB" && standalone
@@ -108,14 +114,29 @@ async function render() {
   const last = saved.cookieLastResult === "CONFIRMED" ? "Đã xác nhận" :
     lastReason[saved.cookieLastReason] || "Chưa xác nhận";
   byId("lastClaim").textContent = saved.cookieLastCheckedAt ? last + " · " + stamp(saved.cookieLastCheckedAt) : "Chưa có lượt nhận";
+  const now = new Date();
+  const day = [now.getFullYear(),now.getMonth()+1,now.getDate()].join("-");
+  const today = saved.cookieDaily?.day === day ? saved.cookieDaily : {confirmed:0,uncertain:0};
+  byId("today").textContent = today.confirmed + " đã xác nhận · " + today.uncertain + " chưa rõ";
+  const held = session.cookieHeldTab;
+  const reuse = on && background && !managed && Number.isInteger(scan.reusable) && (!held || held.id === scan.reusable);
+  byId("reuse").hidden = !reuse;
   const next = saved.cookieNextBackgroundAt;
   byId("next").textContent = !on || !background ? "Đang tắt" :
     scan.ownerBlocked ? "Đang chờ xác minh" : state === "NO_TAB" && !standalone ? "Chờ bạn mở Logiscool" :
     !managed && scan.blocked ? "Chờ xác minh trước khi mở" : state === "NEEDS_APP" ? "Tạm dừng" :
+    held ? (held.reason === "ACTIVE" ? "Tạm dừng khi bạn đang xem" : "Đã giữ chỗ · Không mở thêm") :
+    !managed && scan.existing ? "Đã có tab Dự án · Không mở thêm" :
     (managed ? "Làm mới" : "Mở") + (next > Date.now() ? " sớm nhất lúc " + format(next) : " khi đủ điều kiện");
 
   const details = [];
   if (on && scan.locations) details.push("Đã xét " + scan.locations + " vị trí trên mỗi trang sẵn sàng.");
+  if (on && scan.partial) details.push(scan.partial + " tab có vị trí chưa đọc được.");
+  if (on && scan.unsupported) details.push(scan.unsupported + " tab chưa nhận diện được chức năng nhận thưởng.");
+  if (on && scan.late) details.push("Đã xác nhận một lượt phản hồi chậm.");
+  if (on && managed && session.cookieProtectedTab === session.cookieBackgroundTab) details.push("Đang hạn chế tab nền ngủ.");
+  if (reuse) details.push("Chỉ có một tab Dự án mặc định ở nền. Bạn có thể cho phép tiện ích làm mới tab đó theo lịch.");
+  else if (on && background && !managed && scan.existing > 1) details.push("Có " + scan.existing + " tab Dự án. Tiện ích chỉ quét và giữ nguyên các tab này.");
   if (on && scan.blocked) details.push(scan.blocked + " tab chờ xác minh.");
   if (on && scan.suspended) details.push(scan.suspended + " tab đang ngủ.");
   if (on && scan.failed) details.push(scan.failed + " tab không phản hồi.");
@@ -181,8 +202,20 @@ byId("scan").addEventListener("click", async () => {
   scanning = false;
   await render().catch(()=>{});
 });
+byId("reuse").addEventListener("click", async () => {
+  byId("reuse").disabled = true;
+  await update(async () => {
+    const reused = await chrome.runtime.sendMessage({type:"logiscool-helper:reuse-tab"});
+    if (!reused) {
+      byId("issue").hidden = false;
+      byId("issue").textContent = "Tab Dự án đã thay đổi. Hãy quét lại trước khi chọn tab nền.";
+    }
+  });
+  byId("reuse").disabled = false;
+});
 chrome.storage.onChanged.addListener((changes,area) => {
-  if (area === "local" || (area === "session" && (changes.cookieScan || changes.cookieBackgroundTab))) void update();
+  if (area === "local" || (area === "session" && (changes.cookieScan || changes.cookieBackgroundTab ||
+      changes.cookieHeldTab || changes.cookieProtectedTab))) void update();
 });
 window.addEventListener("focus", () => void update(() => permissions().catch(()=>{})));
 void update(() => permissions().catch(()=>{}));

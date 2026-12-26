@@ -34,11 +34,14 @@ async function logiscoolRewardOperation(mode = "read", name = null) {
       if(fiber.tag!==10)continue;
       const value=fiber.memoizedProps?.value;
       if(!value || typeof value!=="object")continue;
+      // New optional provider fields must not invalidate the two methods we actually use.
+      const provider=fiber.return?.type;
       if(typeof value.isSpawnPointVisible==="function" && typeof value.collect==="function" &&
-        Object.keys(value).length===2 && fiber.return?.type?.name==="CookieHuntProvider")hunts.add(value);
+        (provider?.name==="CookieHuntProvider" || provider?.displayName==="CookieHuntProvider"))hunts.add(value);
       if(Array.isArray(value.grants?.["edup.universe"]?.["area.community"]) && value.grants["edup.universe"]["area.community"].length>0)permitted=true;
       if(typeof value.store?.getState==="function" && typeof value.store?.subscribe==="function") {
-        const state=value.store.getState();
+        let state;
+        try { state=value.store.getState(); } catch { continue; }
         if(state?.client?.currency?.cookie && state.client.ready)stores.add(value.store);
       }
     }
@@ -54,8 +57,14 @@ async function logiscoolRewardOperation(mode = "read", name = null) {
   const app=findApp();
   if(!app)return {status:"UNSUPPORTED_APP"};
   const state=numbers(app);
-  const eligible=names.filter(point=>app.hunt.isSpawnPointVisible(point)===true);
-  const snapshot={status:state.ready && app.permitted && state.statistic!==null?"READY":"WAIT",...state,permitted:app.permitted,eligible,locationsChecked:names.length};
+  const eligible=[];
+  let locationsFailed=0;
+  for(const point of names) {
+    try { if(app.hunt.isSpawnPointVisible(point)===true)eligible.push(point); }
+    catch { locationsFailed++; }
+  }
+  const snapshot={status:state.ready && app.permitted && state.statistic!==null && locationsFailed<names.length?"READY":"WAIT",
+    ...state,permitted:app.permitted,eligible,locationsChecked:names.length,locationsFailed};
   if(mode==="read")return snapshot;
   if(mode!=="collect" || snapshot.status!=="READY" || !eligible.includes(name))return {status:"NOT_AVAILABLE"};
   const before={balance:state.balance,statistic:state.statistic};
@@ -72,7 +81,11 @@ async function logiscoolRewardOperation(mode = "read", name = null) {
       if(before.statistic!==null && after.statistic!==null && after.statistic>before.statistic)finish("CREDIT_CONFIRMED",after);
     };
     unsubscribe=app.store.subscribe(inspect);
-    timeout=setTimeout(()=>finish("NO_CREDIT_OBSERVED",numbers(app)),10000);
+    // The store can update without notifying this listener before a hidden page's timer fires.
+    timeout=setTimeout(()=>{
+      const after=numbers(app);
+      finish(after.statistic!==null && after.statistic>before.statistic?"CREDIT_CONFIRMED":"NO_CREDIT_OBSERVED",after);
+    },10000);
     try {app.hunt.collect(name);inspect();}
     catch {finish("COLLECT_ERROR",numbers(app));}
   });
